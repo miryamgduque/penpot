@@ -10,11 +10,17 @@
    [frontend-tests.composable-tests.comp.sync-test]
    [frontend-tests.config-test]
    [frontend-tests.copy-as-svg-test]
+   [frontend-tests.data.agent-test]
+   [frontend-tests.data.agent-tools-test]
+   [frontend-tests.data.ai-providers-test]
    [frontend-tests.data.auth-test]
+   [frontend-tests.data.changes-provenance-test]
    [frontend-tests.data.comments-batches-test]
    [frontend-tests.data.comments-filters-test]
    [frontend-tests.data.common-test]
    [frontend-tests.data.dashboard-test]
+   [frontend-tests.data.design-doc-test]
+   [frontend-tests.data.design-md-test]
    [frontend-tests.data.event-test]
    [frontend-tests.data.exports-assets-test]
    [frontend-tests.data.exports-files-test]
@@ -31,7 +37,14 @@
    [frontend-tests.data.persistence-test]
    [frontend-tests.data.pointer-map-test]
    [frontend-tests.data.profile-test]
+   [frontend-tests.data.recording-disclosure-test]
+   [frontend-tests.data.recording-reannounce-test]
    [frontend-tests.data.repo-test]
+   [frontend-tests.data.session-actor-test]
+   [frontend-tests.data.session-events-test]
+   [frontend-tests.data.session-persist-test]
+   [frontend-tests.data.session-recorder-test]
+   [frontend-tests.data.session-review-test]
    [frontend-tests.data.store-test]
    [frontend-tests.data.svg-upload-test]
    [frontend-tests.data.team-test]
@@ -60,12 +73,15 @@
    [frontend-tests.data.workspace-remove-layout-wasm-test]
    [frontend-tests.data.workspace-shape-layout-test]
    [frontend-tests.data.workspace-shortcuts-test]
+   [frontend-tests.data.workspace-skill-gen-test]
+   [frontend-tests.data.workspace-skill-state-test]
    [frontend-tests.data.workspace-sync-text-wasm-test]
    [frontend-tests.data.workspace-texts-test]
    [frontend-tests.data.workspace-thumbnails-test]
    [frontend-tests.data.workspace-thumbnails-wasm-test]
    [frontend-tests.data.workspace-undo-test]
    [frontend-tests.data.workspace-undo-translation-test]
+   [frontend-tests.data.workspace-user-skills-test]
    [frontend-tests.data.workspace-variant-rename-test]
    [frontend-tests.data.workspace-variants-test]
    [frontend-tests.data.workspace-versions-test]
@@ -211,6 +227,7 @@
    [frontend-tests.ui.layout-container-multiple-test]
    [frontend-tests.ui.layout-item-size-constraints-test]
    [frontend-tests.ui.layout-item-sizing-test]
+   [frontend-tests.ui.markdown-test]
    [frontend-tests.ui.mcp-authorize-test]
    [frontend-tests.ui.measurements-test]
    [frontend-tests.ui.measures-menu-props-test]
@@ -283,9 +300,15 @@
    'frontend-tests.copy-as-svg-test
    'frontend-tests.data.auth-test
    'frontend-tests.data.comments-batches-test
+   'frontend-tests.data.agent-test
+   'frontend-tests.data.agent-tools-test
+   'frontend-tests.data.ai-providers-test
+   'frontend-tests.data.changes-provenance-test
    'frontend-tests.data.comments-filters-test
    'frontend-tests.data.common-test
    'frontend-tests.data.dashboard-test
+   'frontend-tests.data.design-doc-test
+   'frontend-tests.data.design-md-test
    'frontend-tests.data.event-test
    'frontend-tests.data.fix-deleted-fonts-test
    'frontend-tests.data.modal-test
@@ -298,13 +321,19 @@
    'frontend-tests.data.pointer-map-test
    'frontend-tests.data.profile-test
    'frontend-tests.data.repo-test
-   'frontend-tests.data.store-test
    'frontend-tests.data.exports-assets-test
    'frontend-tests.data.exports-files-test
    'frontend-tests.data.fonts-test
    'frontend-tests.data.imports-test
    'frontend-tests.data.jobs-test
    'frontend-tests.worker.component-thumbnails-test
+   'frontend-tests.data.recording-disclosure-test
+   'frontend-tests.data.recording-reannounce-test
+   'frontend-tests.data.session-actor-test
+   'frontend-tests.data.session-events-test
+   'frontend-tests.data.session-persist-test
+   'frontend-tests.data.session-recorder-test
+   'frontend-tests.data.session-review-test
    'frontend-tests.worker.exports-test
    'frontend-tests.worker.fonts-sync-test
    'frontend-tests.worker.index-test
@@ -339,7 +368,10 @@
    'frontend-tests.data.workspace-shape-layout-test
    'frontend-tests.data.workspace-shortcuts-test
    'frontend-tests.data.workspace-sync-text-wasm-test
+   'frontend-tests.data.workspace-skill-state-test
    'frontend-tests.data.workspace-texts-test
+   'frontend-tests.data.workspace-skill-gen-test
+   'frontend-tests.data.workspace-user-skills-test
    'frontend-tests.data.workspace-thumbnails-test
    'frontend-tests.data.workspace-thumbnails-wasm-test
    'frontend-tests.data.workspace-undo-test
@@ -487,6 +519,7 @@
    'frontend-tests.ui.layout-container-multiple-test
    'frontend-tests.ui.layout-item-size-constraints-test
    'frontend-tests.ui.layout-item-sizing-test
+   'frontend-tests.ui.markdown-test
    'frontend-tests.ui.measurements-test
    'frontend-tests.ui.measures-menu-props-test
    'frontend-tests.ui.modal-test

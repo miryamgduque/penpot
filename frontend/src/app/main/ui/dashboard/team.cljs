@@ -141,12 +141,13 @@
                :href (section-href :dashboard-webhooks)
                :aria-current (when webhooks-section? "page")
                :on-click on-nav-webhooks} (tr "labels.webhooks")]])
-       [:li
-        [:a {:class (stl/css-case :dashboard-header-link true
-                                  :active skills-section?)
-             :href (section-href :dashboard-skills)
-             :aria-current (when skills-section? "page")
-             :on-click on-nav-skills} (tr "labels.skills")]]
+       (when (contains? cfg/flags :design-agent)
+         [:li
+          [:a {:class (stl/css-case :dashboard-header-link true
+                                    :active skills-section?)
+               :href (section-href :dashboard-skills)
+               :aria-current (when skills-section? "page")
+               :on-click on-nav-skills} (tr "labels.skills")]])
        [:li
         [:a {:class (stl/css-case :dashboard-header-link true
                                   :active settings-section?)

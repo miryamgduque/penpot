@@ -7,6 +7,7 @@
 (ns exporter-tests.runner
   (:require
    [app.common.logging :as l]
+   [app.util.netguard-test]
    [cljs.test :as t]
    [clojure.string :as str]
    [clojure.tools.cli :refer [parse-opts]]
@@ -17,6 +18,7 @@
    [exporter-tests.renderer-svg-test]
    [exporter-tests.resources-test]
    [exporter-tests.scheduler-test]
+   [exporter-tests.screenshot-url-test]
    [exporter-tests.shell-test]
    [exporter-tests.wasm-pool-test]
    [exporter-tests.wasm-test]
@@ -25,13 +27,15 @@
 (enable-console-print!)
 
 (def test-namespaces
-  ['exporter-tests.browser-test
+  ['app.util.netguard-test
+   'exporter-tests.browser-test
    'exporter-tests.config-test
    'exporter-tests.export-shapes-test
    'exporter-tests.jobs-test
    'exporter-tests.renderer-svg-test
    'exporter-tests.resources-test
    'exporter-tests.scheduler-test
+   'exporter-tests.screenshot-url-test
    'exporter-tests.shell-test
    'exporter-tests.wasm-pool-test
    'exporter-tests.wasm-test])

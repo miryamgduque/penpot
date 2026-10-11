@@ -15,6 +15,7 @@
    #?(:cljs [common-tests.render-wasm.modifiers-test])
    #?(:cljs [goog.object :as gobj])
    [clojure.test :as t]
+   [common-tests.agent-read-test]
    [common-tests.attrs-test]
    [common-tests.buffer-test]
    [common-tests.colors-test]
@@ -141,6 +142,7 @@
 (def test-namespaces
   [#?(:cljs 'common-tests.runner)
    #?(:clj 'common-tests.fressian-test)
+   'common-tests.agent-read-test
    'common-tests.attrs-test
    'common-tests.buffer-test
    'common-tests.colors-test

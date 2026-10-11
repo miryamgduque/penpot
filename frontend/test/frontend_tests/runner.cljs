@@ -184,6 +184,7 @@
    [frontend-tests.tokens.logic.tokens-status-test]
    [frontend-tests.tokens.referenced-token-value-test]
    [frontend-tests.tokens.shadow-form-test]
+   [frontend-tests.tokens.shared-resolver-test]
    [frontend-tests.tokens.style-dictionary-test]
    [frontend-tests.tokens.theme-create-modal-test]
    [frontend-tests.tokens.token-application-test]
@@ -475,6 +476,7 @@
    'frontend-tests.tokens.logic.token-remapping-test
    'frontend-tests.tokens.referenced-token-value-test
    'frontend-tests.tokens.shadow-form-test
+   'frontend-tests.tokens.shared-resolver-test
    'frontend-tests.tokens.style-dictionary-test
    'frontend-tests.tokens.theme-create-modal-test
    'frontend-tests.tokens.token-application-test

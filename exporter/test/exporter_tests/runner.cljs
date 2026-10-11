@@ -20,6 +20,7 @@
    [exporter-tests.scheduler-test]
    [exporter-tests.screenshot-url-test]
    [exporter-tests.shell-test]
+   [exporter-tests.wasm-layout-test]
    [exporter-tests.wasm-pool-test]
    [exporter-tests.wasm-test]
    [goog.object :as gobj]))
@@ -37,6 +38,7 @@
    'exporter-tests.scheduler-test
    'exporter-tests.screenshot-url-test
    'exporter-tests.shell-test
+   'exporter-tests.wasm-layout-test
    'exporter-tests.wasm-pool-test
    'exporter-tests.wasm-test])
 

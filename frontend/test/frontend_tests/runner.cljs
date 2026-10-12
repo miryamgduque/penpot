@@ -10,6 +10,7 @@
    [frontend-tests.composable-tests.comp.sync-test]
    [frontend-tests.config-test]
    [frontend-tests.copy-as-svg-test]
+   [frontend-tests.data.agent-access-test]
    [frontend-tests.data.agent-remote-test]
    [frontend-tests.data.agent-test]
    [frontend-tests.data.agent-tools-test]
@@ -274,6 +275,7 @@
    'frontend-tests.copy-as-svg-test
    'frontend-tests.data.auth-test
    'frontend-tests.data.comments-batches-test
+   'frontend-tests.data.agent-access-test
    'frontend-tests.data.agent-remote-test
    'frontend-tests.data.agent-test
    'frontend-tests.data.agent-tools-test

@@ -73,6 +73,7 @@
 
         route                (mf/deref refs/route)
         router               (mf/deref refs/router)
+        agent-enabled?       (mf/deref refs/agent-enabled?)
         invite-email         (-> route :query-params :invite-email)
         team-id              (:id team)
         section-href         #(rt/resolve-uri router % {:team-id team-id})
@@ -141,7 +142,7 @@
                :href (section-href :dashboard-webhooks)
                :aria-current (when webhooks-section? "page")
                :on-click on-nav-webhooks} (tr "labels.webhooks")]])
-       (when (contains? cfg/flags :design-agent)
+       (when ^boolean agent-enabled?
          [:li
           [:a {:class (stl/css-case :dashboard-header-link true
                                     :active skills-section?)

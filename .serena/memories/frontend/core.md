@@ -24,6 +24,7 @@ Start at `app.main.ui` for Rumext components, `app.main.data` for Potok events, 
 - Error boundary, transport errors and reports: `mem:frontend/error-reporting`.
 - WebSocket lifetime, membership revocation, and job progress: `mem:frontend/websocket-notifications`.
 - Dashboard state and invitation controls: `mem:frontend/dashboard`. Import analysis and uploads: `mem:frontend/imports`. Viewer routes and bundle resolution: `mem:frontend/viewer`.
+- Design agent opt-out (account and file switches): every agent surface, every model-call path, the rules for adding one, and known gaps: `mem:frontend/agent-opt-out`.
 
 ## Testing and diagnosis
 

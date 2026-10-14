@@ -308,6 +308,19 @@
                (>= index 0))
       (dm/get-in items [index :undo-group]))))
 
+(defn can-commit?
+  "True when `commit-changes` would commit: the person can edit the file, is
+  not previewing an older version of it, and saves are not failing (unless
+  the commit passes `ignore-save-lock`). Anything committed otherwise is
+  dropped without an error, so a caller that reports what it changed asks
+  this first."
+  ([state]
+   (can-commit? state false))
+  ([state ignore-save-lock]
+   (boolean (and (:can-edit (get state :permissions))
+                 (not (dm/get-in state [:workspace-global :preview-id]))
+                 (or ignore-save-lock (not (plk/locked? state)))))))
+
 (defn commit-changes
   "Schedules a list of changes to execute now, and add the corresponding undo changes to
    the undo stack.
@@ -335,20 +348,17 @@
 
     ptk/WatchEvent
     (watch [_ state _]
-      (let [file-id     (or file-id (:current-file-id state))
-            uchg        (vec undo-changes)
-            rchg        (vec redo-changes)
-            features    (get state :features)
-            permissions (get state :permissions)]
+      (let [file-id  (or file-id (:current-file-id state))
+            uchg     (vec undo-changes)
+            rchg     (vec redo-changes)
+            features (get state :features)]
 
         ;; Historical previews must not create edits to the live file. Check
         ;; this when creating commits so previously queued edits can still save.
         ;; While saves fail, a user edit would queue behind the failed save.
         ;; Refusals answer with an empty stream (never nil) so callers can
         ;; uniformly subscribe and observe termination.
-        (if (and (:can-edit permissions)
-                 (not (dm/get-in state [:workspace-global :preview-id]))
-                 (or ignore-save-lock (not (plk/locked? state))))
+        (if (can-commit? state ignore-save-lock)
           (do
             (log/trace :hint "commit-changes" :redo-changes redo-changes)
             (let [selected   (dm/get-in state [:workspace-local :selected])

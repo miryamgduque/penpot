@@ -559,9 +559,6 @@
    {:name "0160-add-team-invitation-org-role"
     :fn (mg/resource "app/migrations/sql/0160-add-team-invitation-org-role.sql")}
 
-   {:name "0152-add-design-skill-tables"
-    :fn (mg/resource "app/migrations/sql/0152-add-design-skill-tables.sql")}
-
    {:name "0155-add-design-skill-tables"
     :fn (mg/resource "app/migrations/sql/0155-add-design-skill-tables.sql")}
 

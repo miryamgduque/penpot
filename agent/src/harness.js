@@ -71,6 +71,15 @@ const MCP_TOOL_TIMEOUT_MS = 30000;
 // came back, not a page of it.
 const MAX_SHOWN_RESULT_CHARS = 2000;
 
+// The longest side, in pixels, of an image kept for the model. The store
+// already shrinks an image past its pixel budget, but a long thin strip such
+// as a 3120×260 render of a component sheet is under that budget and still
+// too wide: Anthropic refuses any side over 3000 once a request carries more
+// than 20 images, and from then on every turn of that conversation fails.
+// Claude's standard tier scales a side past 1568 down anyway, so 2000 costs
+// little detail.
+const MAX_IMAGE_SIDE = 2000;
+
 const isHarnessTool = (name) => typeof name === "string" && (name.startsWith("mcp__") || name === "skill");
 
 function parseArguments(raw) {
@@ -218,7 +227,10 @@ export async function createHarness(options = {}) {
   await ctx.plugin(AgentRegistry);
   if (options.attachmentsHome) {
     // images (attached by the user, or rendered by a tool) are stored here
-    await ctx.plugin(AttachmentLocal, { dshHome: options.attachmentsHome });
+    await ctx.plugin(AttachmentLocal, {
+      dshHome: options.attachmentsHome,
+      normalizedImageMaxDimension: MAX_IMAGE_SIDE,
+    });
   }
   if (options.sessionsRoot) {
     await ctx.plugin(SessionPersistenceJsonl, { root: options.sessionsRoot, compression: "none" });

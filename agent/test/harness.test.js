@@ -317,6 +317,75 @@ test("images reach the model from the user message and from a tool result", asyn
   }
 });
 
+/** A blank RGBA PNG of the given size, as base64. */
+async function blankPng(width, height) {
+  const { crc32, deflateSync } = await import("node:zlib");
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 6, 0, 0, 0], 8);
+  // each row: filter byte 0, then transparent pixels
+  const rows = Buffer.alloc((width * 4 + 1) * height);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]).toString("base64");
+}
+
+/** Width and height of a base64 PNG or WebP, read off its header. */
+function imageSize(base64) {
+  const b = Buffer.from(base64, "base64");
+  if (b.toString("ascii", 1, 4) === "PNG") return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+  const kind = b.toString("ascii", 12, 16);
+  if (kind === "VP8X") return { width: b.readUIntLE(24, 3) + 1, height: b.readUIntLE(27, 3) + 1 };
+  if (kind === "VP8L") {
+    const bits = b.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+  }
+  if (kind === "VP8 ") return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+  throw new Error(`not a PNG or WebP: ${b.toString("ascii", 0, 16)}`);
+}
+
+test("an image wider than the side cap reaches the model scaled down to it", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = await mkdtemp(join(tmpdir(), "agent-attachments-"));
+  const fake = await startFakeAnthropic((_req, n) => (n === 0 ? { tool: { name: "create_shape", input: { type: "rect" } } } : { text: "I see it." }));
+  const harness = await createHarness({ providers: { anthropic: { baseURL: fake.baseURL } }, attachmentsHome: home });
+  try {
+    // a component sheet at scale 1: few pixels in all, but one side far too long
+    const strip = await blankPng(3120, 260);
+    await harness.runTurn(turn({ tools: [TOOL] }), {
+      emit: () => {},
+      callTool: async () => ({ content: "rendered", images: [{ mediaType: "image/png", data: strip }], isError: false }),
+    });
+    const sent = fake.requests[1].body.messages
+      .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
+      .flatMap((block) => (block.type === "tool_result" && Array.isArray(block.content) ? block.content : [block]))
+      .filter((block) => block.type === "image");
+    assert.equal(sent.length, 1);
+    const { width, height } = imageSize(sent[0].source.data);
+    assert.ok(width <= 2000, `sent ${width}×${height}`);
+    // the shape is kept: 3120×260 at 2000 wide is about 166 tall
+    assert.ok(Math.abs(height - 167) <= 2, `sent ${width}×${height}`);
+  } finally {
+    await harness.dispose();
+    await fake.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test("a model that reads no images is sent none, and is told what it did not see", async () => {
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");

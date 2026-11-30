@@ -386,6 +386,42 @@ test("an image wider than the side cap reaches the model scaled down to it", asy
   }
 });
 
+test("a conversation with more images than the route takes goes on without the oldest", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = await mkdtemp(join(tmpdir(), "agent-attachments-"));
+  const fake = await startFakeAnthropic(() => ({ text: "ok" }));
+  // a route that takes two images a request, so that three are one too many
+  const harness = await createHarness({
+    providers: { anthropic: { baseURL: fake.baseURL, maxRequestImages: 2, imageOffloadCountQuantum: 1 } },
+    attachmentsHome: home,
+  });
+  try {
+    const io = { emit: () => {}, callTool: async () => ({}) };
+    const imagesIn = (request) => (JSON.stringify(request.body.messages).match(/"type":"image"/g) ?? []).length;
+    await harness.runTurn(turn({ text: "the first board", images: [{ mediaType: "image/png", data: await blankPng(8, 8) }] }), io);
+    await harness.runTurn(turn({ text: "the second board", images: [{ mediaType: "image/png", data: await blankPng(9, 9) }] }), io);
+    assert.equal(imagesIn(fake.requests.at(-1)), 2);
+    const out = await harness.runTurn(turn({ text: "the third board", images: [{ mediaType: "image/png", data: await blankPng(10, 10) }] }), io);
+    // the turn is answered, not failed for good as every later one would be
+    assert.equal(out.reason, "completed");
+    const last = fake.requests.at(-1);
+    assert.equal(imagesIn(last), 2);
+    // what was said with the oldest image stays; the image itself is named in words
+    const first = last.body.messages.find((message) => JSON.stringify(message).includes("the first board"));
+    assert.ok(first !== undefined);
+    assert.doesNotMatch(JSON.stringify(first), /"type":"image"/);
+    // the two newest are the ones still shown
+    const third = last.body.messages.find((message) => JSON.stringify(message).includes("the third board"));
+    assert.match(JSON.stringify(third), /"type":"image"/);
+  } finally {
+    await harness.dispose();
+    await fake.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test("a model that reads no images is sent none, and is told what it did not see", async () => {
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");

@@ -203,7 +203,9 @@
 
                                 :else
                                 (try
-                                  (let [bytes (wasm.api/render-shape-pixels id scale :png)]
+                                  ;; not an export: the board is drawn as the
+                                  ;; workspace shows it, fills included
+                                  (let [bytes (wasm.api/render-shape-pixels id scale :png false)]
                                     {:name (or (:name (get objects id)) term)
                                      :id (str id)
                                      ;; raw PNG pixels; encoding decides the format

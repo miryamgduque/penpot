@@ -12,14 +12,16 @@ import { AgentRegistry } from "@deepseek-ai/dsh-agent";
 import { AgentLoop } from "@deepseek-ai/dsh-agent-loop";
 import AttachmentLocal from "@deepseek-ai/dsh-attachment-local";
 import CompactionBasic from "@deepseek-ai/dsh-compaction-basic";
+import * as CompactionImageOffload from "@deepseek-ai/dsh-compaction-image-offload";
 import { LlmRuntime, createUserMessage } from "@deepseek-ai/dsh-llm";
 import * as McpClient from "@deepseek-ai/dsh-mcp-client";
 import * as LlmPiAi from "@deepseek-ai/dsh-llm-pi-ai";
 import { SessionId, SessionStore } from "@deepseek-ai/dsh-session";
-import SessionPersistenceJsonl from "@deepseek-ai/dsh-session-persistence-jsonl";
+import * as SessionPersistenceJsonl from "@deepseek-ai/dsh-session-persistence-jsonl";
 import { SessionProjectionRegistry } from "@deepseek-ai/dsh-session-projection";
 import SkillRegistry from "@deepseek-ai/dsh-skill";
 import { SystemPrompt } from "@deepseek-ai/dsh-system-prompt";
+import * as ToolExecutorNative from "@deepseek-ai/dsh-tool-executor-native";
 import * as SkillTool from "@deepseek-ai/dsh-tool-skill";
 import TokenMeter from "@deepseek-ai/dsh-token-meter";
 import { ToolRuntime } from "@deepseek-ai/dsh-tools";
@@ -224,6 +226,8 @@ export async function createHarness(options = {}) {
     includeRuntimeContext: false,
   });
   await ctx.plugin(ToolRuntime);
+  // the model calls each tool by name, as the provider's own tool calls
+  await ctx.plugin(ToolExecutorNative);
   await ctx.plugin(AgentRegistry);
   if (options.attachmentsHome) {
     // images (attached by the user, or rendered by a tool) are stored here
@@ -267,6 +271,9 @@ export async function createHarness(options = {}) {
   // condenses a long conversation before it outgrows the model's window
   await ctx.plugin(TokenMeter);
   await ctx.plugin(CompactionBasic, { auto: true, ...options.compaction });
+  // A conversation with more images than a route takes goes on without the
+  // oldest: each is replaced, for good, by a line that names it.
+  await ctx.plugin(CompactionImageOffload);
 
   // what each model can do: the catalog's answer, unless whoever starts the
   // harness knows better
@@ -532,6 +539,15 @@ export async function createHarness(options = {}) {
         });
       },
     });
+    // A stored conversation goes on with the model it last used unless told
+    // otherwise, and this turn may have brought another.
+    if (resumed) {
+      conversation.handle.agent.model.select({
+        provider: agentOptions.provider,
+        model,
+        ...(effort === undefined ? {} : { reasoningEffort: effort }),
+      });
+    }
     // their tools have to be listed before the first request to the model
     await Promise.allSettled(connecting);
     conversations.set(id, conversation);

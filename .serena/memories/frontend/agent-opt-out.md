@@ -25,9 +25,9 @@ none of it. Resolver: `app.main.data.agent-access/agent-enabled?`
 Transports (3, all guarded):
 - `agent/stream-round` (`::sse/ai-agent-round-stream`): turns.
 - `agent/detect-round` (`:agent-helper-round`): playbook match, summary,
-  the watcher's tick, session review.
+  the watcher's tick, session review, skill generation
+  (`skill-gen/generate-skill`).
 - `agent/run-side-turn` (`:ai-agent-round`): the browser's `explore_design`.
-- `skill-gen/generate-skill` (`:ai-agent-round`).
 
 Entry events (7), each gated at start and tested for every account/file
 combination in `agent-opt-out-test`:

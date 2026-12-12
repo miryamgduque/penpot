@@ -7,16 +7,15 @@
 (ns app.main.data.workspace.skill-gen
   "Generate a structured skill document from the guided-capture answers (US #9).
 
-  One non-streaming completion through the same backend proxy the chat uses
-  (`:ai-agent-round`, no tools), asking the model for a JSON envelope we can
+  One tool-less side job in the agent service (`agent/detect-round`, the
+  service's `agent-helper-round`), asking the model for a JSON envelope we can
   parse deterministically — so we never re-implement the aikit frontmatter reader
   on the client and the user never sees the raw structure. The user's confirmed
   `mode` and their example `trigger` / `what` stay authoritative; the model
   supplies the name, label, category (classified into an existing one) and the
   playbook `body`. `reactive` is On-demand / Observer (US #14) — user-chosen too."
   (:require
-   [app.main.data.agent-access :as agent-access]
-   [app.main.repo :as rp]
+   [app.main.data.workspace.agent :as agent]
    [beicon.v2.core :as rx]
    [cuerdas.core :as str]))
 
@@ -51,36 +50,7 @@
              (str "- When it triggers / example phrase: " (or trigger "(none given)"))
              (str "- Reactive behavior: " reactive " (already chosen by the user; the body must respect it)")]))
 
-(defn- generation-body
-  "A bare, tool-free provider payload for one completion (mirrors agent/build-round-body
-  minus tools and streaming)."
-  [{:keys [provider model]} answers]
-  (let [user (answers->user-message answers)]
-    (js/JSON.stringify
-     (clj->js
-      (if (= provider "anthropic")
-        {:model model
-         :max_tokens 4000
-         :system instructions
-         :messages [{:role "user" :content user}]}
-        (cond-> {:model model
-                 :messages [{:role "system" :content instructions}
-                            {:role "user" :content user}]}
-          (= provider "openai")    (assoc :max_completion_tokens 4000)
-          (not= provider "openai") (assoc :max_tokens 4000)))))))
-
-;; --- Parse the provider response (pure)
-
-(defn extract-text
-  "The assistant text out of a buffered provider response body (a JSON string)."
-  [provider body-str]
-  (let [body (js->clj (js/JSON.parse body-str) :keywordize-keys true)]
-    (if (= provider "anthropic")
-      (->> (:content body)
-           (filter #(= "text" (:type %)))
-           (map :text)
-           (str/join ""))
-      (get-in body [:choices 0 :message :content]))))
+;; --- Parse the reply (pure)
 
 (defn extract-json
   "The first `{ … }` object in `text`, tolerating code fences / surrounding prose."
@@ -129,16 +99,13 @@
 ;; --- The call (impure)
 
 (defn generate-skill
-  "Runs one completion through the proxy for `settings` (provider+model) and
-  returns an observable of the parsed skill map, or errors with a retryable
-  ex-info when the model reply can't be parsed into a usable skill."
+  "Runs one side job on the user's helper model, or on `settings` (the
+  panel's `{:provider :model}`) when they chose none, and returns an
+  observable of the parsed skill map. It errors with a retryable ex-info when
+  the reply can't be parsed into a usable skill."
   [settings answers]
-  (->> (agent-access/guard-model-call
-        #(rp/cmd! :ai-agent-round
-                  {:provider (:provider settings)
-                   :payload (generation-body settings answers)}))
-       (rx/map (fn [{:keys [body]}]
-                 (let [text (extract-text (:provider settings) body)]
-                   (or (parse-generation answers text)
-                       (throw (ex-info "The model didn't return a usable skill; try again."
-                                       {:type :validation :code :skill-generation-failed}))))))))
+  (->> (agent/detect-round settings instructions (answers->user-message answers))
+       (rx/map (fn [{:keys [text]}]
+                 (or (parse-generation answers text)
+                     (throw (ex-info "The model didn't return a usable skill; try again."
+                                     {:type :validation :code :skill-generation-failed})))))))

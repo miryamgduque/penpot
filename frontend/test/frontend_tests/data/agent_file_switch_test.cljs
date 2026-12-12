@@ -212,8 +212,8 @@
                       settings answers {:on-error (fn [e] (swap! errors conj e))})]
         (t/is (empty? (model-calls #(emitted (ev) (state-with :on false)))))
         (t/is (= [:agent-off] (mapv (comp :code ex-data) @errors)))
-        (t/testing "and it calls the model again once on"
-          (t/is (= [:ai-agent-round]
+        (t/testing "and it calls the model again once on, as a helper round"
+          (t/is (= [:agent-helper-round]
                    (model-calls #(emitted (ev) (state-with :off true))))))))))
 
 (t/deftest no-session-review-while-off

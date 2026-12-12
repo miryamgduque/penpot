@@ -1693,21 +1693,8 @@
     (t/is (= [] ids))))
 
 ;; ---------------------------------------------------------------------------
-;; explore_design (the scout tool)
-;;
-;; Delegates broad READING to a side context and returns one digest. What is
-;; pinned here: input validation names the fix, a missing runner degrades to a
-;; readable error (the tool description tells the model to read directly), the
-;; digest is bounded, and the runner is invoked with the read-only tool set.
-;; The runner itself is agent/run-side-turn, tested in agent-test.
+;; Running a tool synchronously
 ;; ---------------------------------------------------------------------------
-
-(defn- with-stub-runner
-  "Runs `f` with the side-turn runner stubbed to `runner`, restoring after."
-  [runner f]
-  (let [prev (atg/registered-side-turn-runner)]
-    (at/register-side-turn-runner! runner)
-    (try (f) (finally (at/register-side-turn-runner! prev)))))
 
 (defn- tool-error
   "Executes a tool expected to FAIL synchronously → its error message."
@@ -1741,39 +1728,6 @@
 (t/deftest set-design-doc-is-gone
   (t/is (str/includes? (tool-error "set_design_doc" {:doc "x"})
                        "Unknown tool")))
-
-(t/deftest explore-needs-a-question
-  (with-stub-runner (fn [_] (rx/of {:text "d" :usage {}}))
-    #(t/is (str/includes? (tool-error "explore_design" {}) "question"))))
-
-(t/deftest explore-without-a-runner-says-to-read-directly
-  (with-stub-runner nil
-    #(t/is (str/includes? (str/lower (tool-error "explore_design" {:question "map the file"}))
-                          "directly"))))
-
-(t/deftest explore-returns-the-digest
-  (with-stub-runner (fn [_] (rx/of {:text "the digest" :usage {:requests 1}}))
-    #(t/is (= "the digest" (:digest (tool-value "explore_design" {:question "map the file"}))))))
-
-(t/deftest explore-passes-only-readonly-tools
-  (let [seen (atom nil)]
-    (with-stub-runner (fn [opts] (reset! seen opts) (rx/of {:text "d" :usage {}}))
-      (fn []
-        (tool-value "explore_design" {:question "map the file"})
-        (t/is (= #{"read_design" "find_shapes" "audit_file" "get_design_skills"}
-                 (set (:tools @seen))))
-        (t/is (str/includes? (:user-text @seen) "map the file"))))))
-
-(t/deftest explore-bounds-the-digest
-  (with-stub-runner (fn [_] (rx/of {:text (apply str (repeat 20000 "x")) :usage {}}))
-    #(let [digest (:digest (tool-value "explore_design" {:question "q"}))]
-       (t/is (< (count digest) 7000))
-       (t/is (str/includes? digest "truncated")))))
-
-(t/deftest explore-empty-digest-is-an-error
-  (t/testing "a scout that came back empty must not read as 'nothing found'"
-    (with-stub-runner (fn [_] (rx/of {:text "" :usage {}}))
-      #(t/is (some? (tool-error "explore_design" {:question "q"}))))))
 
 ;; ---------------------------------------------------------------------------
 ;; insert_image — validation, geometry, and error translation
@@ -1954,49 +1908,6 @@
   (t/is (some? (tool-error "set_font" {:shapeIds [(str id-a)]}))))
 
 ;; ---------------------------------------------------------------------------
-;; fetch_page — validation, prompt assembly, error translation
-;; ---------------------------------------------------------------------------
-
-(t/deftest fetch-page-needs-a-url
-  (t/is (str/includes? (tool-error "fetch_page" {:question "pricing?"}) "http")))
-
-(t/deftest fetch-page-needs-a-question
-  (t/testing "the page is digested toward a question, never returned raw"
-    (t/is (str/includes? (tool-error "fetch_page" {:url "https://acme.test/"})
-                         "question"))))
-
-(t/deftest page-prompt-carries-question-url-and-untrusted-marker
-  (let [prompt (atg/page-prompt {:question "what plans exist?"
-                                 :url "https://acme.test/pricing"
-                                 :title "Acme — pricing"
-                                 :text "Plans: Free, Pro"
-                                 :truncated false})]
-    (t/is (str/includes? prompt "what plans exist?"))
-    (t/is (str/includes? prompt "https://acme.test/pricing"))
-    (t/is (str/includes? prompt "Acme — pricing"))
-    (t/is (str/includes? prompt "untrusted"))
-    (t/is (str/includes? prompt "Plans: Free, Pro"))))
-
-(t/deftest page-prompt-caps-the-page-text
-  (let [prompt (atg/page-prompt {:question "q" :url "https://a.test/"
-                                 :text (apply str (repeat 100000 "x"))
-                                 :truncated true})]
-    (t/is (< (count prompt) 81000))
-    (t/is (str/includes? prompt "truncated"))))
-
-(t/deftest cap-digest-passes-short-text-and-marks-long-text
-  (t/is (= "short" (atg/cap-digest "short")))
-  (let [capped (atg/cap-digest (apply str (repeat 20000 "y")))]
-    (t/is (< (count capped) 7000))
-    (t/is (str/includes? capped "truncated"))))
-
-(t/deftest fetch-page-errors-name-the-fix
-  (t/is (str/includes? (atg/fetch-page-error-message :ssrf-blocked-target) "private"))
-  (t/is (str/includes? (atg/fetch-page-error-message :content-type-not-allowed) "html"))
-  (t/is (str/includes? (atg/fetch-page-error-message :unable-to-fetch-page) "fetched"))
-  (t/is (str/includes? (atg/fetch-page-error-message :something-else) "something-else")))
-
-;; ---------------------------------------------------------------------------
 ;; screenshot_page — validation, encoding, size guard, error translation
 ;; ---------------------------------------------------------------------------
 
@@ -2034,9 +1945,22 @@
 (t/deftest fetch-errors-carry-the-surfacing-tool-prefix
   (t/testing "the same backend failure reads as the tool the agent actually called"
     (t/is (str/starts-with? (atg/fetch-page-error-message "get_page_meta" :ssrf-blocked-target)
-                            "get_page_meta:"))
-    (t/is (str/starts-with? (atg/fetch-page-error-message :ssrf-blocked-target)
-                            "fetch_page:"))))
+                            "get_page_meta:"))))
+
+(t/deftest fetch-errors-name-the-fix
+  (let [message (partial atg/fetch-page-error-message "get_page_meta")]
+    (t/is (str/includes? (message :ssrf-blocked-target) "private"))
+    (t/is (str/includes? (message :content-type-not-allowed) "html"))
+    (t/is (str/includes? (message :unable-to-fetch-page) "fetched"))
+    (t/is (str/includes? (message :something-else) "something-else"))))
+
+(t/deftest scout-tools-run-only-in-the-agent-service
+  (t/testing "the workspace has no runner for them: a call runs nothing"
+    (doseq [name ["explore_design" "fetch_page"]]
+      (t/is (str/includes? (:error (tool-value name {:question "q"
+                                                     :url "https://a.test/"}))
+                           "runs on the server")
+            name))))
 
 ;; ---------------------------------------------------------------------------
 ;; flow order — the tools speak READING order (see agent-tools "Flow order"):

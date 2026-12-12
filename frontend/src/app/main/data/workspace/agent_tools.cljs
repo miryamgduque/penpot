@@ -34,7 +34,6 @@
 ;; agent_chats.cljs) that predate the family split — they keep requiring
 ;; this root namespace only.
 (def audit-violations atg/audit-violations)
-(def register-side-turn-runner! atg/register-side-turn-runner!)
 (def submit-pending-form! atg/submit-pending-form!)
 (def decide-pending-comment! atd/decide-pending-comment!)
 
@@ -1401,8 +1400,6 @@
          "find_shapes"        (atr/find-shapes input)
          "render_board"       (atr/render-board input)
          "get_design_skills"  (atg/get-design-skills input)
-         "explore_design"     (atg/explore-design input)
-         "fetch_page"         (atg/fetch-page input)
          "get_page_meta"      (atg/get-page-meta input)
          "screenshot_page"    (atg/screenshot-page input)
          "ask_user"           (atg/ask-user input)
@@ -1426,6 +1423,9 @@
          "clone_shape"        (atx/clone-shape-tool input)
          "build_tree"         (atx/build-tree-tool input)
          ;; server only: there is no second implementation in the workspace
+         ("explore_design" "fetch_page")
+         (rx/of {:error (str name " runs on the server, and the server could not "
+                             "run it here. Nothing ran.")})
          ("build_recipe" "find_recipes" "save_recipe" "set_texts" "set_icons" "critique_design"
                          "list_token_packs" "generate_token_pack" "apply_token_pack"
                          "list_shared_libraries" "link_library" "reapply_tokens")

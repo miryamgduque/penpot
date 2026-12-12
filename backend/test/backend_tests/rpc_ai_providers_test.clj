@@ -494,7 +494,6 @@
         (doseq [[type params] [[:connect-ai-provider {:api-key "key-0123456789"}]
                                [:set-ai-provider-models {:models ["gemini-3-flash"]}]
                                [:get-ai-provider-models {}]
-                               [:ai-agent-round {:payload "{}"}]
                                [:set-ai-helper-model {:model "gemini-3-flash"}]]]
           (t/is (th/ex-of-code? (:error (apply cmd! type (mapcat identity (assoc params :provider "google"))))
                                 :ai-provider-not-offered)

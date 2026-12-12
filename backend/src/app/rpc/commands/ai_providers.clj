@@ -15,16 +15,10 @@
 
   `connect-ai-provider` validates the key on submit by live-fetching the
   provider's model list (which doubles as the checklist shown on the
-  card) and only stores the key when that succeeds. `ai-agent-round` is
-  the buffered chat proxy: the panel names a provider and sends a
-  provider-shaped JSON payload; the backend attaches the stored key and
-  returns the provider response verbatim. It serves the panel's side work
-  — the watcher, playbook matching, summaries — not the agent's turns, which
-  run in the agent service.
-
-  It is a dumb pipe: the payload is forwarded byte-for-byte and the response
-  is never decoded, so this namespace stays free of provider dialects. Only
-  credential injection lives here.
+  card) and only stores the key when that succeeds. Penpot reaches a model
+  only through the agent service: the turn proxy and the helper round attach
+  the stored key and pass the request on, so this namespace stays free of
+  provider dialects.
 
   Keys are encrypted at rest with a key derived from the instance secret
   (see `encrypt-key`). Rows written before that are plain text; they keep
@@ -394,7 +388,7 @@
 ;;
 ;; The key is stored as-is, WITHOUT a live check against the provider: an
 ;; invalid key, a revoked key, or an account without funds surfaces only
-;; when the user actually sends a message (see `ai-agent-round`). This
+;; when the user actually sends a message. This
 ;; keeps the settings page instant and avoids a provider round-trip on
 ;; every keystroke/blur. On conflict the enabled-model selection is kept.
 
@@ -511,27 +505,7 @@
                                          :provider provider})
   nil)
 
-;; --- Mutation: one buffered agent round through a connected provider
-
-(def ^:private schema:ai-agent-round
-  [:map {:title "ai-agent-round"}
-   [:provider schema:provider-id]
-   ;; provider-shaped JSON, built by the panel, forwarded verbatim so no
-   ;; transit/JSON key mangling can corrupt it
-   [:payload [:string {:max 4000000}]]])
-
-(defn- round-request
-  "The provider HTTP request for one agent round. Shared by the buffered and
-  streaming commands so the URI/auth knowledge lives in one place."
-  [{:keys [kind base-uri] :as pconf} api-key payload]
-  {:method :post
-   :uri (case kind
-          :anthropic (str base-uri "/v1/messages")
-          :openai    (str base-uri "/chat/completions"))
-   :headers (merge (auth-headers pconf api-key)
-                   {"content-type" "application/json"})
-   :body payload
-   :timeout (ct/duration "240s")})
+;; --- The stored key of a connected provider
 
 (defn- connected-provider-row
   [cfg profile-id provider]
@@ -540,23 +514,6 @@
                 :code :ai-provider-not-connected
                 :hint "provider not connected"
                 :provider provider)))
-
-(sv/defmethod ::ai-agent-round
-  {::doc/added "2.20"
-   ::sm/params schema:ai-agent-round}
-  [cfg {:keys [::rpc/profile-id provider payload]}]
-  (when-not (contains? valid-provider-ids provider)
-    (ex/raise :type :validation
-              :code :ai-provider-not-supported
-              :hint "this command reaches the built-in providers only"
-              :provider provider))
-  (check-provider! cfg provider)
-  (let [row      (connected-provider-row cfg profile-id provider)
-        request  (round-request (get providers provider) (:api-key row) payload)
-        response (provider-req! cfg request provider)]
-    {:provider provider
-     :status (:status response)
-     :body (:body response)}))
 
 ;; --- The helper model
 ;;

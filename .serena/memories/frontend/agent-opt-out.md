@@ -22,12 +22,13 @@ none of it. Resolver: `app.main.data.agent-access/agent-enabled?`
 
 ## Model-call paths
 
-Transports (3, all guarded):
-- `agent/stream-round` (`::sse/ai-agent-round-stream`): turns.
+Transports (2, both guarded; each goes to the agent service):
+- `agent-remote/run-turn` (`::sse/agent-service-turn`): turns. The scout
+  tools (`explore_design`, `fetch_page`, `critique_design`) run inside the
+  turn, in the service.
 - `agent/detect-round` (`:agent-helper-round`): playbook match, summary,
   the watcher's tick, session review, skill generation
   (`skill-gen/generate-skill`).
-- `agent/run-side-turn` (`:ai-agent-round`): the browser's `explore_design`.
 
 Entry events (7), each gated at start and tested for every account/file
 combination in `agent-opt-out-test`:
@@ -39,8 +40,8 @@ combination in `agent-opt-out-test`:
 - `user-skills/create-from-answers` (skill generation)
 - Stop: `agent-access/turned-off` ends the watcher and a running turn.
 
-Not enforced, by design (server, non-goal): RPCs `ai-agent-round`,
-`ai-agent-round-stream`, `connect-ai-provider`, `get-ai-provider-models`.
+Not enforced, by design (server, non-goal): RPCs `agent-helper-round`,
+`agent-service-turn`, `connect-ai-provider`, `get-ai-provider-models`.
 The last two are not called by the frontend. `fetch-web-page` is an agent
 tool, only inside a turn.
 
@@ -80,6 +81,6 @@ link an outside AI client to the file. They are not the design agent.
 
 ## Check again
 
-`rg "ai-agent-round|guard-model-call|agent-enabled\?|instance-enabled\?"`
+`rg "agent-helper-round|agent-service-turn|guard-model-call|agent-enabled\?|instance-enabled\?"`
 over `frontend/src` and `backend/src`. Every provider request site must
 sit under `guard-model-call`.

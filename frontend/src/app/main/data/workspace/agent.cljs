@@ -8,9 +8,9 @@
   "What the panel still does itself around the design agent: the system
   prompt, the message a turn opens with, the readable history it keeps and
   restores, and the side work — playbook matching, the watcher's checks,
-  summaries — which goes through the backend's buffered provider proxy
-  (`ai-agent-round`). Provider keys live with the profile on the server and
-  never reach the browser.
+  summaries — which runs on the helper model in the agent service
+  (`agent-helper-round`). Provider keys live with the profile on the server
+  and never reach the browser.
 
   The agent's turns themselves run in the agent service; see
   `app.main.data.workspace.agent-remote`."
@@ -19,7 +19,6 @@
    [app.main.data.ai-providers :as dai]
    [app.main.data.helpers :as dsh]
    [app.main.data.workspace.agent-skills :as ask]
-   [app.main.data.workspace.agent-tools :as at]
    [app.main.data.workspace.agent-usage :as au]
    [app.main.data.workspace.design-doc :as dd]
    [app.main.repo :as rp]
@@ -71,25 +70,6 @@
                   ""])
                [text]))
     text))
-
-;; Both providers take a plain string when there is nothing but text, and that
-;; stays the fast path — it is the overwhelmingly common case. Images promote
-;; `:content` to a block vector, and there the dialects diverge: Anthropic wants
-;; bare base64 with a separate `media_type`, OpenAI wants a full `data:` URI.
-;; Images lead the vector because both providers read a trailing question as
-;; being about the images above it.
-
-(defn- user-content-anthropic
-  [{:keys [images] :as message}]
-  (let [text (user-text message)]
-    (if (seq images)
-      (cond-> (mapv (fn [{:keys [mtype data]}]
-                      {:type "image"
-                       :source {:type "base64" :media_type mtype :data data}})
-                    images)
-        ;; an empty text block is rejected outright, so omit it entirely
-        (seq text) (conj {:type "text" :text text}))
-      text)))
 
 (defn- images-omitted-note
   [n]
@@ -159,56 +139,6 @@
       (let [cut (nth user-idxs (- n max-image-turns))]
         (into (strip-images (subvec messages 0 cut))
               (subvec messages cut))))))
-
-;; --- Tools: declarations live in agent-tools; encode per provider here.
-
-;; --- Wire encoding
-
-(defn encode-anthropic
-  [messages]
-  (->> messages
-       (mapv (fn [{:keys [role text tool-calls results] :as message}]
-               (case role
-                 :user
-                 {:role "user" :content (user-content-anthropic message)}
-
-                 :assistant
-                 (let [blocks (cond-> []
-                                (seq text)
-                                (conj {:type "text" :text text})
-                                :always
-                                (into (map (fn [c]
-                                             {:type "tool_use"
-                                              :id (:id c)
-                                              :name (:name c)
-                                              :input (:input c)}))
-                                      tool-calls))]
-                   ;; an assistant message must carry at least one block
-                   {:role "assistant"
-                    :content (if (seq blocks) blocks [{:type "text" :text "…"}])})
-
-                 :tool-results
-                 {:role "user"
-                  :content (mapv (fn [{:keys [images] :as r}]
-                                   (cond-> {:type "tool_result"
-                                            :tool_use_id (:id r)
-                                            ;; a tool result may carry image blocks —
-                                            ;; this is what lets `render_board` hand the
-                                            ;; model a picture rather than describe one.
-                                            ;; Text first here (unlike a user message,
-                                            ;; where images lead): it is the caption for
-                                            ;; the images under it.
-                                            :content (if (seq images)
-                                                       (into [{:type "text" :text (:content r)}]
-                                                             (map (fn [{:keys [mtype data]}]
-                                                                    {:type "image"
-                                                                     :source {:type "base64"
-                                                                              :media_type mtype
-                                                                              :data data}}))
-                                                             images)
-                                                       (:content r))}
-                                     (:error? r) (assoc :is_error true)))
-                                 results)})))))
 
 ;; --- Usage
 ;;
@@ -545,132 +475,6 @@
     :text (str "[This chat continues an earlier conversation — a summary of "
                "it follows. The full version is saved separately.]\n\n" summary)
     :compacted? true}])
-
-;; --- Side turns: a bounded, buffered tool loop outside the main history
-;;
-;; run-turn's little sibling on detect-round's transport: everything a side
-;; turn reads and every intermediate round lives — and dies — in its own
-;; context; only the final text (and summed usage) comes back. This is what
-;; lets exploratory work run on a cheap model without dragging its 20k-char
-;; tool results into the expensive, forever-re-sent main history.
-;;
-;; Buffered (`:ai-agent-round`) rather than SSE on purpose: nobody watches a
-;; side context type, and the buffered command needs no accumulator.
-
-(defn decode-buffered-round
-  "One buffered Anthropic response → `{:text :tool-calls :usage}`. A non-200
-  becomes a thrown ex-info carrying the provider's own message."
-  [{:keys [status body]}]
-  (let [data (js->clj (js/JSON.parse body) :keywordize-keys true)]
-    (when (not= 200 status)
-      (throw (ex-info (or (get-in data [:error :message])
-                          (str "provider status " status))
-                      {:status status})))
-    {:text (->> (:content data)
-                (filter #(= "text" (:type %)))
-                (map :text)
-                (str/join ""))
-     :tool-calls (->> (:content data)
-                      (filter #(= "tool_use" (:type %)))
-                      (mapv (fn [b] {:id (:id b) :name (:name b) :input (:input b)})))
-     :usage (let [u (:usage data)]
-              {:input-tokens (or (:input_tokens u) 0)
-               :output-tokens (or (:output_tokens u) 0)
-               :cache-read-tokens (or (:cache_read_input_tokens u) 0)
-               :cache-write-tokens (or (:cache_creation_input_tokens u) 0)
-               :requests 1})}))
-
-;; The read-only tool surface a side turn may be given. A safety boundary, not
-;; a default: writes from a context the user never watches would bypass the
-;; whole apply-with-review posture, so it is enforced at construction AND per
-;; call (a model can name a tool it was never offered).
-(def side-readonly-tools
-  #{"read_design" "find_shapes" "audit_file" "get_design_skills"})
-
-(defn- side-round-payload
-  [{:keys [model system tools cache? max-tokens]} messages]
-  (js/JSON.stringify
-   (clj->js
-    (cond-> {:model model
-             ;; adaptive-thinking models spend from this same budget before
-             ;; any visible output — too small yields a silent empty reply
-             ;; (learned the hard way on the chat path)
-             :max_tokens max-tokens
-             ;; the system marker pays off ACROSS a side turn's own rounds
-             ;; (seconds apart); the message breakpoint is skipped — a side
-             ;; history never grows big enough to matter
-             :system [(cond-> {:type "text" :text system}
-                        cache? (assoc :cache_control {:type "ephemeral"}))]
-             :messages (encode-anthropic messages)}
-      (seq tools)
-      (assoc :tools (mapv (fn [t] {:name (:name t)
-                                   :description (:description t)
-                                   :input_schema (:input-schema t)})
-                          (filter #(contains? tools (:name %)) at/tool-specs)))))))
-
-(defn- run-side-tool
-  "Executes one side-turn tool call → observable of one canonical result.
-  Images never ride a side result (text digests only, keeps it cheap), and a
-  call outside `allowed` gets an error result rather than an execution."
-  [allowed call]
-  (if-not (contains? allowed (:name call))
-    (rx/of {:id (:id call)
-            :content (str "The tool \"" (:name call) "\" is not available in "
-                          "this read-only context.")
-            :error? true})
-    (->> (at/execute-tool (:name call) (:input call))
-         (rx/map (fn [result]
-                   {:id (:id call)
-                    :content (result->content (dissoc result :images))}))
-         (rx/catch (fn [cause]
-                     (rx/of {:id (:id call)
-                             :content (or (ex-message cause) "tool error")
-                             :error? true}))))))
-
-(defn run-side-turn
-  "A bounded buffered tool loop → observable of ONE `{:text :usage}`: the final
-  round's text and the usage summed across rounds. Anthropic-only by design —
-  side work runs on models we choose, not the panel selection. `tools` must be
-  a subset of `side-readonly-tools`; anything else throws at construction.
-  Provider/HTTP failures surface as stream errors for the caller to handle —
-  background work must never toast the user."
-  [{:keys [provider tools max-rounds]
-    :or {provider "anthropic" max-rounds 8}
-    :as opts}]
-  (let [tools (set tools)
-        opts  (merge {:cache? true :max-tokens 8000} opts {:tools tools})]
-    (when-let [bad (seq (remove side-readonly-tools tools))]
-      (throw (ex-info "side turns are read-only" {:code :side-turn-read-only
-                                                  :hint "side turns are read-only"
-                                                  :tools (vec bad)})))
-    (letfn [(round [messages n spent]
-              (->> (agent-access/guard-model-call
-                    #(rp/cmd! :ai-agent-round
-                              {:provider provider
-                               :payload (side-round-payload opts messages)}))
-                   (rx/map decode-buffered-round)
-                   (rx/mapcat
-                    (fn [{:keys [text tool-calls usage]}]
-                      (let [spent' (add-usage spent usage)]
-                        (if (or (empty? tool-calls) (>= (inc n) max-rounds))
-                          (rx/of {:text text :usage (attributed spent' provider (:model opts))})
-                          (->> (rx/from tool-calls)
-                               (rx/mapcat (partial run-side-tool tools))
-                               (rx/reduce conj [])
-                               (rx/mapcat
-                                (fn [results]
-                                  (round (conj messages
-                                               {:role :assistant :text text :tool-calls tool-calls}
-                                               {:role :tool-results :results results})
-                                         (inc n)
-                                         spent'))))))))))]
-      (round [{:role :user :text (:user-text opts)}] 0 empty-usage))))
-
-;; The scout tool (agent-tools/explore_design) runs on this loop. Registered
-;; through a module atom because the require points the other way (this ns
-;; requires agent-tools for tool-specs) — the same seam ask_user's resolver
-;; uses.
-(at/register-side-turn-runner! run-side-turn)
 
 ;; --- Semantic detect round (auto-fix watcher tick)
 

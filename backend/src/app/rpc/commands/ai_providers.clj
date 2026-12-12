@@ -13,10 +13,9 @@
   server-side and never returned to the client — reads expose only a
   last-4 hint.
 
-  `connect-ai-provider` validates the key on submit by live-fetching the
-  provider's model list (which doubles as the checklist shown on the
-  card) and only stores the key when that succeeds. `ai-agent-round` is
-  the buffered chat proxy: the panel names a provider and sends a
+  `set-ai-provider-key` stores the key without a live check; an invalid
+  key surfaces on the first message. `ai-agent-round` is the buffered
+  chat proxy: the panel names a provider and sends a
   provider-shaped JSON payload; the backend attaches the stored key and
   returns the provider response verbatim. It serves the panel's side work
   — the watcher, playbook matching, summaries — not the agent's turns, which
@@ -77,9 +76,9 @@
    "moonshot"  {:kind :openai
                 :base-uri "https://api.moonshot.ai/v1"}
    ;; The four below are offered only once each has passed the provider
-   ;; verification check (`check-ai-model`) on this instance's version of the
-   ;; provider layer: until then they are behind the flag named in
-   ;; `preview-providers-flag`.
+   ;; verification check (the agent service's `/v1/check`) on this
+   ;; instance's version of the provider layer: until then they are behind
+   ;; the flag named in `preview-providers-flag`.
    "google"    {:kind :openai
                 :preview true
                 ;; Gemini's OpenAI-compatible surface; its ids come as `models/<id>`
@@ -370,26 +369,6 @@
        (sort-by :provider)
        (vec)))
 
-;; --- Query: live model list of a connected provider
-
-(def ^:private schema:get-ai-provider-models
-  [:map {:title "get-ai-provider-models"}
-   [:provider schema:provider-id]])
-
-(sv/defmethod ::get-ai-provider-models
-  {::doc/added "2.20"
-   ::sm/params schema:get-ai-provider-models}
-  [cfg {:keys [::rpc/profile-id provider]}]
-  (check-provider! cfg provider)
-  (let [row (get-provider-row cfg profile-id provider)]
-    (when-not row
-      (ex/raise :type :validation
-                :code :ai-provider-not-connected
-                :hint "provider not connected"
-                :provider provider))
-    {:provider provider
-     :models (fetch-models! cfg provider (:api-key row))}))
-
 ;; --- Mutation: store / rotate key (no validation — see note below)
 ;;
 ;; The key is stored as-is, WITHOUT a live check against the provider: an
@@ -431,45 +410,6 @@
     {:provider provider
      :connected true
      :key-hint (key-hint api-key)
-     :enabled-models kept}))
-
-;; --- Mutation: connect / rotate key (validate on submit, store on success)
-;;
-;; DEPRECATED by ::set-ai-provider-key — kept for external/API callers that
-;; still want an upfront validation. The settings UI no longer calls it.
-
-(def ^:private schema:connect-ai-provider
-  [:map {:title "connect-ai-provider"}
-   [:provider schema:provider-id]
-   [:api-key [:string {:min 8 :max 500}]]])
-
-;; Like sql:upsert-provider-key but also rewrites enabled_models — the
-;; validated model list may have dropped some of the previous selection.
-(def ^:private sql:upsert-provider-connection
-  "INSERT INTO profile_ai_provider (profile_id, provider, api_key, enabled_models)
-   VALUES (?, ?, ?, ?)
-   ON CONFLICT (profile_id, provider)
-   DO UPDATE SET api_key = ?, enabled_models = ?, updated_at = now()")
-
-(sv/defmethod ::connect-ai-provider
-  {::doc/added "2.20"
-   ::sm/params schema:connect-ai-provider}
-  [{:keys [::db/pool] :as cfg} {:keys [::rpc/profile-id provider api-key]}]
-  (check-provider! cfg provider)
-  ;; validation doubles as the model fetch: an invalid key stores nothing
-  (let [models (fetch-models! cfg provider api-key)
-        row    (get-provider-row cfg profile-id provider)
-        ;; on key rotation keep the enabled selection, dropping models the
-        ;; provider no longer offers
-        kept   (vec (filter (set models) (:enabled-models row [])))]
-    (let [stored (encrypt-key cfg api-key)]
-      (db/exec-one! pool [sql:upsert-provider-connection
-                          profile-id provider stored (db/json kept)
-                          stored (db/json kept)]))
-    {:provider provider
-     :connected true
-     :key-hint (key-hint api-key)
-     :models models
      :enabled-models kept}))
 
 ;; --- Mutation: choose which models feed the chat pool
@@ -1045,36 +985,6 @@
      :model (:model helper)
      :text (:text answer)
      :usage (:usage answer)}))
-
-;; --- The provider verification check
-;;
-;; The same three questions put to any model before it is relied on: does it
-;; answer, does it call a tool as asked, does it read an image when it claims
-;; to. It runs in the agent service, on the path the agent uses, with the key
-;; the profile stored for that provider.
-
-(def ^:private schema:check-ai-model
-  [:map {:title "check-ai-model"}
-   [:provider schema:provider-id]
-   [:model [:string {:max 200}]]])
-
-(sv/defmethod ::check-ai-model
-  "Runs the provider verification check on one model of a provider the
-  profile connected: text, tool use, and vision where the model claims it."
-  {::doc/added "2.20"
-   ::sm/params schema:check-ai-model}
-  [cfg {:keys [::rpc/profile-id provider model]}]
-  (check-provider! cfg provider)
-  (let [row      (connected-provider-row cfg profile-id provider)
-        response (agent-service-req! cfg "/v1/check"
-                                     (merge {"x-penpot-profile-id" (str profile-id)
-                                             "x-penpot-provider" provider
-                                             "x-penpot-api-key" (:api-key row)}
-                                            (endpoints-header cfg [provider]))
-                                     (json/encode {:model model})
-                                     {})]
-    (check-agent-service-status! response)
-    (json/decode (:body response) :key-fn keyword)))
 
 (def ^:private schema:agent-service-tool-result
   [:map {:title "agent-service-tool-result"}

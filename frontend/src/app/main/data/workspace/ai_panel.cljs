@@ -230,18 +230,6 @@
 ;; conversations persist (the old one stays in the file's saved list). The
 ;; destructive clear-chat this replaced is gone with it.
 
-(defn set-enforced-rules
-  "Records which rule names are enforced for the current file — the agent's
-  color tools reject raw colors when `token-only-colors` is in this set. Wired
-  to the backend skills resolution in a later phase."
-  [rules]
-  (ptk/reify ::set-enforced-rules
-    ptk/UpdateEvent
-    (update [_ state]
-      (if-let [file-id (:current-file-id state)]
-        (assoc-in state [:ai-panel file-id :enforced-rules] (set rules))
-        state))))
-
 (defn dismiss-observer
   "Wave off the Observer notification for `skill` (issue #37) until its findings
   change: remembers `signature` — a stable hash of the skill's current violation
@@ -321,8 +309,8 @@
 
 (defn- seed-enforced-rules
   "Populate the file's `:enforced-rules` from the enabled skills' declared
-  `:rule`s — but only when nothing has set them yet (a console dispatch, a
-  test, or a future real per-file resolution wins over the seed)."
+  `:rule`s — but only when nothing has set them yet (a test, or a future
+  real per-file resolution wins over the seed)."
   []
   (ptk/reify ::seed-enforced-rules
     ptk/UpdateEvent
@@ -337,10 +325,9 @@
 (defn- start-watcher
   "Subscribe to commits until `::stop-watcher`. Seeds the enforced rules and
   emits an immediate initial scan (a file can already be messy when the panel
-  opens), tracks dirty ids per commit, and re-scans debounced. Also re-scans
-  when the enforced-rules set changes, so toggling a rule updates the live
-  set without an edit. A longer idle debounce drives the semantic tick — its
-  own guards decide whether a request actually goes out."
+  opens), tracks dirty ids per commit, and re-scans debounced. A longer idle
+  debounce drives the semantic tick — its own guards decide whether a request
+  actually goes out."
   []
   (ptk/reify ::start-watcher
     ptk/WatchEvent
@@ -360,8 +347,7 @@
                 (->> commits
                      (rx/map (fn [{:keys [redo-changes]}]
                                (track-dirty (se/touched-shape-ids redo-changes)))))
-                (->> (rx/merge commits
-                               (rx/filter (ptk/type? ::set-enforced-rules) stream))
+                (->> commits
                      (rx/debounce watcher-debounce-ms)
                      (rx/map (fn [_] (refresh-violations))))
                 (->> commits

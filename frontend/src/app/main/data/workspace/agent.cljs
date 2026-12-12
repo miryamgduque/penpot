@@ -136,30 +136,6 @@
             :else message))
         messages))
 
-;; How many of the most recent user turns keep their images. Two, because an
-;; image is the subject of the turn it arrives in and usually of one follow-up
-;; ("make it match this" → "now warm the palette up"); past that it is dead
-;; weight re-uploaded on every single round. Turns, not messages: a turn can be
-;; twenty messages of tool calls, and counting those would strip the image out
-;; of the very turn asking about it.
-(def ^:private max-image-turns 2)
-
-(defn prune-history-images
-  "Drops images from every user turn but the most recent `max-image-turns`.
-
-  The whole conversation is re-encoded on every round, so an image sent on turn
-  1 is re-uploaded on turn 12. Five screenshots are affordable once and fatal
-  twelve times — and the failure needs no new user action, it just arrives."
-  [messages]
-  (let [messages  (vec messages)
-        user-idxs (into [] (keep-indexed (fn [i m] (when (= :user (:role m)) i))) messages)
-        n         (count user-idxs)]
-    (if (<= n max-image-turns)
-      messages
-      (let [cut (nth user-idxs (- n max-image-turns))]
-        (into (strip-images (subvec messages 0 cut))
-              (subvec messages cut))))))
-
 ;; --- Tools: declarations live in agent-tools; encode per provider here.
 
 ;; --- Wire encoding
@@ -345,49 +321,10 @@
 ;; 20k-char tool result, so 40 of them is 800k chars.
 (def ^:private max-history-chars 150000)
 
-;; --- History hygiene (applied at turn boundaries)
-;;
-;; Both rewrites below shrink the history's head, which invalidates the cached
-;; prefix (see mark-history-breakpoint) — that is why they run once per TURN,
-;; in send-message before round 0, and never between rounds: one cache re-write
-;; per turn instead of one per round, and mid-turn the model may still be
-;; reading a result it just asked for.
-
-(def ^:private stale-result-min-chars 400)
-(def ^:private stale-result-keep-messages 8)
-(def ^:private stale-result-stub
-  "[old result cleared to save space — call the tool again if you need it]")
-
-(defn stub-stale-tool-results
-  "Replaces the CONTENT of large tool results older than the last
-  `stale-result-keep-messages` messages with a one-line stub.
-
-  A tool result is the deadest weight the history carries: a read_design dump
-  from five turns ago is almost never re-read, but — the whole history being
-  re-encoded every round — it is re-sent forever. Only the content goes; the
-  result's `:id` and `:error?` stay, so the tool_use/tool_result pairing both
-  providers enforce is untouched. Thresholds are the retired TS app's proven
-  values (`pruneStaleToolResults`), lost in the native port and restored here."
-  [messages]
-  (let [messages (vec messages)
-        cutoff   (- (count messages) stale-result-keep-messages)
-        stale?   (fn [r] (> (count (:content r)) stale-result-min-chars))]
-    (if-not (pos? cutoff)
-      messages
-      (into (mapv (fn [{:keys [role results] :as m}]
-                    (if (and (= :tool-results role) (some stale? results))
-                      (assoc m :results
-                             (mapv #(if (stale? %) (assoc % :content stale-result-stub) %)
-                                   results))
-                      m))
-                  (subvec messages 0 cutoff))
-            (subvec messages cutoff)))))
-
 (defn- message-chars
   "Rough payload size of one canonical message. Images are deliberately NOT
-  counted: they have their own bound (`prune-history-images`, a turn-count
-  window) and counting their base64 here would let two screenshots evict the
-  entire text history."
+  counted: their base64 would let two screenshots evict the entire text
+  history."
   [{:keys [text context tool-calls results]}]
   (+ (count text)
      (if context (count (js/JSON.stringify (clj->js context))) 0)

@@ -266,148 +266,6 @@
       (t/is (= history (agent/strip-images history))))))
 
 ;; ---------------------------------------------------------------------------
-;; Pruning images out of an ageing history.
-;;
-;; Every round re-encodes the WHOLE conversation, so an image sent on turn 1 is
-;; re-uploaded on turn 12. Five downscaled screenshots are cheap once and
-;; ruinous twelve times, and the failure arrives with no new user action — the
-;; conversation simply stops working. This is the second of the two leaks;
-;; downscale-on-attach is the first.
-;; ---------------------------------------------------------------------------
-
-(defn- user-turn
-  [n & {:keys [images]}]
-  [{:role :user :text (str "turn " n) :images images}
-   {:role :assistant :text (str "reply " n) :tool-calls []}])
-
-(defn- images-per-turn
-  "→ image count per user message, oldest first."
-  [messages]
-  (->> messages
-       (filter #(= :user (:role %)))
-       (mapv #(count (:images %)))))
-
-(t/deftest prune-keeps-the-recent-turns-images
-  (t/testing "a short conversation is untouched — the common case must not pay"
-    (let [history (vec (mapcat #(user-turn % :images [png]) (range 2)))]
-      (t/is (= history (agent/prune-history-images history))))))
-
-(t/deftest prune-drops-images-from-older-turns
-  (let [history (vec (mapcat #(user-turn % :images [png jpg]) (range 5)))
-        out     (agent/prune-history-images history)]
-    (t/testing "only the most recent turns keep their images"
-      (t/is (= [0 0 0 2 2] (images-per-turn out))))
-    (t/testing "and the stripped ones say so rather than vanishing"
-      (t/is (str/includes? (:text (first out)) "omitted"))
-      (t/is (str/includes? (:text (first out)) "turn 0") "the user's words survive"))))
-
-(t/deftest prune-leaves-the-newest-turn-alone
-  (t/testing "the turn being asked about right now must keep its picture"
-    (let [history (vec (mapcat #(user-turn % :images [png]) (range 6)))
-          out     (agent/prune-history-images history)
-          newest  (last (filter #(= :user (:role %)) out))]
-      (t/is (= [png] (:images newest))))))
-
-(t/deftest prune-is-a-no-op-without-images
-  (t/testing "a text-only conversation must come back identical, not rebuilt"
-    (let [history (vec (mapcat #(user-turn %) (range 8)))]
-      (t/is (= history (agent/prune-history-images history))))))
-
-(t/deftest prune-counts-turns-not-messages
-  (t/testing "a turn with many tool rounds is still ONE turn — counting raw
-              messages would strip the current turn's own image"
-    (let [history (into [{:role :user :text "look" :images [png]}]
-                        (mapcat (fn [i]
-                                  [{:role :assistant :text "" :tool-calls [{:id (str "c" i) :name "read_design" :input {}}]}
-                                   {:role :tool-results :results [{:id (str "c" i) :content "{}"}]}])
-                                (range 10)))
-          out     (agent/prune-history-images history)]
-      (t/is (= [1] (images-per-turn out))))))
-
-(t/deftest prune-then-encode-drops-the-blocks
-  (t/testing "the point of all this: old images leave the wire"
-    (let [history (vec (mapcat #(user-turn % :images [png]) (range 5)))
-          blocks  (->> (agent/encode-anthropic (agent/prune-history-images history))
-                       (mapcat :content)
-                       (filter map?)
-                       (filter #(= "image" (:type %))))]
-      (t/is (= 2 (count blocks)) "5 turns of images encode down to the recent 2"))))
-
-;; ---------------------------------------------------------------------------
-;; History hygiene: stubbing stale tool results.
-;;
-;; A tool result is the deadest weight a history carries: a read_design dump
-;; from five turns ago is almost never re-read, but — the whole history being
-;; re-encoded every round — it is re-sent forever. Old, large results get their
-;; CONTENT replaced by a stub; the message structure (ids, pairing) stays, so
-;; neither provider's tool_use/tool_result invariant breaks. The thresholds are
-;; the retired TS app's proven values (>400 chars, older than the last 8
-;; messages).
-;; ---------------------------------------------------------------------------
-
-(def ^:private big-result (apply str (repeat 1000 "x")))
-
-(defn- turn-with-result
-  "user → assistant tool call → its result (3 messages)."
-  [n content]
-  [{:role :user :text (str "q" n)}
-   {:role :assistant :text "" :tool-calls [{:id (str "c" n) :name "read_design" :input {}}]}
-   {:role :tool-results :results [{:id (str "c" n) :content content}]}])
-
-(t/deftest stubbing-clears-old-large-results
-  (let [history (vec (mapcat #(turn-with-result % big-result) (range 4)))
-        out     (agent/stub-stale-tool-results history)
-        oldest  (first (:results (nth out 2)))]
-    (t/testing "an old result's content is replaced, not truncated"
-      (t/is (< (count (:content oldest)) 200))
-      (t/is (str/includes? (:content oldest) "cleared")))
-    (t/testing "its id survives — the pairing must not break"
-      (t/is (= "c0" (:id oldest))))))
-
-(t/deftest stubbing-spares-the-recent-tail
-  (t/testing "the last 8 messages keep their results verbatim — the model may
-              still be reading what it just asked for"
-    (let [history (vec (mapcat #(turn-with-result % big-result) (range 4)))
-          out     (agent/stub-stale-tool-results history)
-          newest  (first (:results (peek out)))]
-      (t/is (= big-result (:content newest))))))
-
-(t/deftest stubbing-spares-small-results
-  (t/testing "a small result costs nothing and may carry a fact — left alone"
-    (let [history (vec (mapcat #(turn-with-result % "{\"ok\":true}") (range 4)))]
-      (t/is (= history (agent/stub-stale-tool-results history))))))
-
-(t/deftest stubbing-a-short-history-is-a-no-op
-  (let [history (vec (turn-with-result 0 big-result))]
-    (t/is (= history (agent/stub-stale-tool-results history)))))
-
-(t/deftest stubbing-keeps-the-wire-invariant
-  (t/testing "after stubbing, every tool_use still has its tool_result"
-    (let [history (vec (mapcat #(turn-with-result % big-result) (range 4)))
-          [uses results] (anthropic-pairs (agent/stub-stale-tool-results history))]
-      (t/is (= 4 (count uses)))
-      (t/is (= uses results)))))
-
-(t/deftest stubbing-preserves-the-error-flag
-  (t/testing "an old FAILED result stays marked as an error when stubbed"
-    (let [history (into (vec (mapcat #(turn-with-result % "{}") (range 3)))
-                        [{:role :user :text "old"}
-                         {:role :assistant :text "" :tool-calls [{:id "cE" :name "audit_file" :input {}}]}
-                         {:role :tool-results :results [{:id "cE" :content big-result :error? true}]}
-                         ;; 8 filler messages push the error result out of the tail
-                         {:role :user :text "f1"} {:role :assistant :text "r1" :tool-calls []}
-                         {:role :user :text "f2"} {:role :assistant :text "r2" :tool-calls []}
-                         {:role :user :text "f3"} {:role :assistant :text "r3" :tool-calls []}
-                         {:role :user :text "f4"} {:role :assistant :text "r4" :tool-calls []}])
-          out    (agent/stub-stale-tool-results history)
-          erred  (->> out (filter #(= :tool-results (:role %)))
-                      (mapcat :results)
-                      (filter #(= "cE" (:id %)))
-                      (first))]
-      (t/is (true? (:error? erred)))
-      (t/is (str/includes? (:content erred) "cleared")))))
-
-;; ---------------------------------------------------------------------------
 ;; History hygiene: the char budget on trim-history.
 ;;
 ;; The 40-MESSAGE cap bounded nothing real: a message can be a 20k-char tool
@@ -416,6 +274,13 @@
 ;; alone exceeds the budget — a turn the model is mid-way through must never
 ;; lose its own context.
 ;; ---------------------------------------------------------------------------
+
+(defn- turn-with-result
+  "user → assistant tool call → its result (3 messages)."
+  [n content]
+  [{:role :user :text (str "q" n)}
+   {:role :assistant :text "" :tool-calls [{:id (str "c" n) :name "read_design" :input {}}]}
+   {:role :tool-results :results [{:id (str "c" n) :content content}]}])
 
 (t/deftest trim-cuts-by-size-not-just-count
   (t/testing "12 messages but ~200k chars — the old cap would keep all of it"
@@ -659,21 +524,6 @@
                          (filter map?)
                          (mapcat #(if (vector? (:content %)) (:content %) []))
                          (filter #(= "image" (:type %)))))))))
-
-(t/deftest prune-drops-old-renders-too
-  (t/testing "a render is an image like any other — left alone it is re-uploaded
-              on every round for the life of the conversation"
-    (let [old     (vec (mapcat (fn [i]
-                                 [{:role :user :text (str "q" i)}
-                                  {:role :assistant :text "" :tool-calls [{:id (str "c" i) :name "render_board" :input {}}]}
-                                  {:role :tool-results :results [{:id (str "c" i) :content "{}" :images [png]}]}])
-                               (range 5)))
-          out     (agent/prune-history-images old)
-          renders (->> out (filter #(= :tool-results (:role %)))
-                       (mapcat :results)
-                       (filter :images)
-                       (count))]
-      (t/is (= 2 renders) "only the last 2 turns keep their renders"))))
 
 ;; --- Read-only (#148, #154): someone who may only view the file
 

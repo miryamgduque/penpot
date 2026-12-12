@@ -12,21 +12,24 @@
 
   ## Read-only by construction, not by policy
 
-  The review runs as a **tool-less** side turn (`agent/run-side-turn` with
-  `:tools nil`, the same shape `detect-round` uses). That is a stronger guarantee
-  than an allowlist: a reviewing agent with mutation tools would inevitably
-  \"helpfully\" fix what it criticizes, corrupting the very file under review and
-  making the critique unfalsifiable. With no tools at all it structurally cannot.
+  The review runs as one **tool-less** side job (`agent/detect-round`, the
+  service's `agent-helper-round`) on the user's helper model, or on the model
+  they build with when they chose none. That is a stronger guarantee than an
+  allowlist: a reviewing agent with mutation tools would inevitably
+  \"helpfully\" fix what it criticizes, corrupting the very file under review
+  and making the critique unfalsifiable. With no tools at all it structurally
+  cannot.
 
   The timeline is the evidence, so no tools are needed to read the file either.
 
   ## Budget
 
-  A long session's timeline can be large, and the RPC caps `:payload` at 4M
-  chars. `windowed-text` keeps the newest events within a char budget and, when
-  it drops any, **says so in the prompt** — a critique of a truncated record
-  presented as complete would be exactly the failure this feature exists to catch
-  in humans.
+  A long session's timeline can be large, and `agent-helper-round` caps the
+  text at 400,000 chars. `windowed-text` keeps the newest events within a char
+  budget and, when it drops any, **says so in the prompt** — a critique of a
+  truncated record presented as complete would be exactly the failure this
+  feature exists to catch in humans. `fit-prompt` is the last guard: a prompt
+  still over the cap is cut, and the cut is disclosed the same way.
 
   ## What it asks for
 
@@ -45,15 +48,15 @@
    [potok.v2.core :as ptk]))
 
 (def max-timeline-chars
-  "Char budget for the rendered timeline inside the prompt. Comfortably under the
-  4M payload cap with room for the system prompt; the point is to keep a review
-  cheap and focused, not to squeeze in every event of a three-hour session."
+  "Char budget for the rendered timeline inside the prompt. Well under the
+  helper round's text cap with room for the prompt around it; the point is to
+  keep a review cheap and focused, not to squeeze in every event of a
+  three-hour session."
   60000)
 
-(def review-model
-  "Reviewing is judgement work, not routing, so it runs on a strong model rather
-  than the cheap one used for ticks and digests."
-  "claude-opus-4-8")
+(def max-prompt-chars
+  "The most text `agent-helper-round` takes in one round."
+  400000)
 
 (def review-system
   ;; public because its instructions ARE the contract — the "cite evidence" and
@@ -130,6 +133,19 @@
                  "timeline itself is intact."))
           "\n\nReview this session."))))
 
+(def ^:private cut-note
+  "\n\n[The rest of this record was cut to fit the size limit. Your review covers only the part shown, and you should say so.]")
+
+(defn fit-prompt
+  "`prompt` as is when it fits `limit` chars, else cut to fit with a note that
+  says so. `windowed-text` keeps a normal record far under the limit; this
+  guards the rest (a few huge event labels)."
+  ([prompt] (fit-prompt prompt max-prompt-chars))
+  ([prompt limit]
+   (if (<= (count prompt) limit)
+     prompt
+     (str (subs prompt 0 (max 0 (- limit (count cut-note)))) cut-note))))
+
 ;; --- the turn
 
 (defn- review-stored
@@ -142,10 +158,13 @@
 (defn review-session
   "Run a critique of one recorded session.
 
+  It runs on the user's helper model, or on `main` (the panel's
+  `{:provider :model}`) when they chose none; the backend decides.
+
   `on-event` receives `[:note text]` / `[:review text]` / `[:usage usage]` /
   `[:error code]` so the caller decides how to surface it — the panel appends to
   its transcript and meters the spend, and a test can just collect."
-  [session on-event]
+  [session main on-event]
   (ptk/reify ::review-session
     ptk/WatchEvent
     (watch [_ state _]
@@ -161,19 +180,11 @@
               (rx/empty))
 
           :else
-          (let [provider (dm/get-in state [:ai-panel :review-provider] "anthropic")]
+          (do
             (on-event [:note (dm/str "✦ Reviewing " (count events) " recorded events…")])
-            (->> (agent/run-side-turn
-                  {:provider provider
-                   :model review-model
-                   :system review-system
-                   :user-text (build-prompt session)
-                   ;; NO TOOLS: a reviewer that can mutate would fix what it
-                   ;; criticizes and make its own critique unfalsifiable
-                   :tools nil
-                   :max-rounds 1
-                   :max-tokens 2000
-                   :cache? false})
+            ;; NO TOOLS: a reviewer that can mutate would fix what it
+            ;; criticizes and make its own critique unfalsifiable
+            (->> (agent/detect-round main review-system (fit-prompt (build-prompt session)))
                  (rx/mapcat
                   (fn [{:keys [text usage]}]
                     (when usage (on-event [:usage usage]))

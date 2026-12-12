@@ -100,6 +100,7 @@
    :semantic-tick  #(#'ai-panel/run-semantic-tick)
    :session-review #(srev/review-session {:id (uuid/next)
                                           :events [{:t 0 :type "select"}]}
+                                         settings
                                          (fn [_]))
    :skill-creation #(user-skills/create-from-answers
                      settings {:what "Check copy" :trigger "Check" :reactive "on-call"}

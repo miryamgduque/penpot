@@ -2977,7 +2977,7 @@
          ;; activity by people who did not press the button, so enabling it is a
          ;; decision a deployment makes explicitly.
          (when (contains? cf/flags :design-session-recording)
-           [:> session-recorder/record-controls*])
+           [:> session-recorder/record-controls* {:settings settings}])
          ;; More actions — a dropdown of extra controls: the panel's
          ;; destinations (Foundations / Skills) and the text-size stepper.
          [:div {:class (stl/css :more-actions)

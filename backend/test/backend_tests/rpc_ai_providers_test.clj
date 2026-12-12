@@ -492,7 +492,6 @@
 
       (t/testing "without the flag, no command reaches it"
         (doseq [[type params] [[:set-ai-provider-models {:models ["gemini-3-flash"]}]
-                               [:ai-agent-round {:payload "{}"}]
                                [:set-ai-helper-model {:model "gemini-3-flash"}]]]
           (t/is (th/ex-of-code? (:error (apply cmd! type (mapcat identity (assoc params :provider "google"))))
                                 :ai-provider-not-offered)

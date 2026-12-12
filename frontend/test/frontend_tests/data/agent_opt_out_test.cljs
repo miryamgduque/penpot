@@ -37,7 +37,7 @@
 (def ^:private settings {:provider "anthropic" :model "claude-haiku-4-5-20251001"})
 
 (def ^:private model-commands
-  #{:ai-agent-round :agent-helper-round :app.util.sse/agent-service-turn})
+  #{:agent-helper-round :app.util.sse/agent-service-turn})
 
 (defn- with-agent-flag
   [f]
@@ -100,6 +100,7 @@
    :semantic-tick  #(#'ai-panel/run-semantic-tick)
    :session-review #(srev/review-session {:id (uuid/next)
                                           :events [{:t 0 :type "select"}]}
+                                         settings
                                          (fn [_]))
    :skill-creation #(user-skills/create-from-answers
                      settings {:what "Check copy" :trigger "Check" :reactive "on-call"}
@@ -171,9 +172,6 @@
     (fn []
       (let [answers   {:what "x" :trigger "x" :reactive "on-call"}
             transport {:skill-generation #(sg/generate-skill settings answers)
-                       :side-turn        #(agent/run-side-turn
-                                           {:model "m" :system "s" :user-text "u"
-                                            :tools nil :max-rounds 1})
                        :helper-round     #(agent/detect-round settings "system" "hi")
                        :service-turn     #(agent-remote/run-turn
                                            (assoc settings :service {:session-id (uuid/next)

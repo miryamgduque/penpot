@@ -24,7 +24,7 @@ import { listMcpTools, turnMcpServers } from "./mcp.js";
 import { catalog } from "./catalog.js";
 import { checkModel } from "./check.js";
 import { recipeUse, recordRecipeUse } from "./recipes.js";
-import { runScoutTool, scoutTools } from "./scout.js";
+import { runScoutTool, SCOUT_TOOLS, scoutTools } from "./scout.js";
 
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const HEARTBEAT_MS = 2000;
@@ -275,8 +275,13 @@ export async function createAgentServer(options = {}) {
     // An edit made on the server reaches the workspace as another
     // collaborator's would: it is not in the user's undo stack. Undoing there
     // would take back the user's own last edit, so those tools are not offered.
-    const tools =
-      engineTools.size > 0 ? declared.filter((tool) => !WORKSPACE_UNDO_TOOLS.has(tool?.name)) : declared;
+    // A scout tool runs here or nowhere: with the server's tools off (no turn
+    // token) it cannot run, so it is not offered either.
+    const tools = declared.filter(
+      (tool) =>
+        !(engineTools.size > 0 && WORKSPACE_UNDO_TOOLS.has(tool?.name)) &&
+        !(SCOUT_TOOLS.has(tool?.name) && !ownTools.has(tool?.name)),
+    );
     const images = Array.isArray(body.images) ? body.images : [];
     // the model for side jobs: the user's helper, with its own provider and
     // key, or the turn's own model when they chose none

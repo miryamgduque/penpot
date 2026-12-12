@@ -100,17 +100,16 @@
   (t/is (= [] (agent/cancel-history []))))
 
 ;; ---------------------------------------------------------------------------
-;; The wire invariant, per provider. This is the assertion that matters:
-;; the canonical fix has to satisfy BOTH encoders.
+;; The wire invariant. This is the assertion that matters: every provider
+;; rejects a tool call with no result after it.
 ;; ---------------------------------------------------------------------------
 
 (defn- anthropic-pairs
-  "→ [tool_use ids, tool_result ids] as encoded for Anthropic."
+  "→ [tool call ids, tool result ids] in history order: the pairing every
+  provider's wire format enforces."
   [messages]
-  (let [encoded (agent/encode-anthropic messages)
-        blocks  (mapcat :content encoded)]
-    [(->> blocks (filter #(= "tool_use" (:type %))) (mapv :id))
-     (->> blocks (filter #(= "tool_result" (:type %))) (mapv :tool_use_id))]))
+  [(->> messages (mapcat :tool-calls) (mapv :id))
+   (->> messages (mapcat :results) (mapv :id))])
 
 (t/deftest anthropic-every-tool-use-has-a-result-after-cancel
   (t/testing "no `tool_use ids were found without tool_result blocks` 400"
@@ -163,45 +162,12 @@
       (t/is (= :user (:role (first trimmed))) "a turn must start at a user message"))))
 
 ;; ---------------------------------------------------------------------------
-;; Image blocks on the user message.
-;;
-;; The dialects genuinely diverge, which is why the canonical model stores raw
-;; base64 + mimetype and lets each encoder assemble its own shape:
-;;   Anthropic → {:type "image" :source {:type "base64" :media_type … :data …}}
-;;   OpenAI    → {:type "image_url" :image_url {:url "data:…;base64,…"}}
-;; Getting this wrong fails at the provider, not here — hence the assertions on
-;; the exact wire shape rather than on "an image is present somewhere".
+;; Images on the user message. The canonical model stores raw base64 plus
+;; its mimetype; the agent service builds each provider's shape.
 ;; ---------------------------------------------------------------------------
 
 (def ^:private png {:mtype "image/png" :data "iVBORw0KGgo="})
 (def ^:private jpg {:mtype "image/jpeg" :data "/9j/4AAQSkZJRg=="})
-
-(defn- a-content [message] (:content (first (agent/encode-anthropic [message]))))
-
-(t/deftest anthropic-encodes-an-image-block
-  (let [content (a-content {:role :user :text "what is this?" :images [png]})]
-    (t/is (= [{:type "image"
-               :source {:type "base64" :media_type "image/png" :data "iVBORw0KGgo="}}
-              {:type "text" :text "what is this?"}]
-             content)
-          "bare base64 + separate media_type, image first")))
-
-(t/deftest image-message-still-carries-the-design-context
-  (t/testing "context rides the text block, exactly as it does without images"
-    (let [m {:role :user :text "fix this" :context {:file "f" :selection ["a"]}
-             :images [png]}
-          a-text (->> (a-content m) (filter #(= "text" (:type %))) first :text)]
-      (t/is (str/includes? a-text "Current design context"))
-      (t/is (str/includes? a-text "fix this")))))
-
-(t/deftest images-do-not-leak-onto-other-roles
-  (t/testing "only the user message grows images; assistant/tool shapes are unchanged"
-    (let [history [{:role :user :text "hi" :images [png]}
-                   {:role :assistant :text "ok" :tool-calls []}
-                   {:role :tool-results :results [{:id "c1" :content "{}"}]}]
-          encoded (agent/encode-anthropic history)]
-      (t/is (= [{:type "text" :text "ok"}] (:content (second encoded))))
-      (t/is (= "tool_result" (:type (first (:content (nth encoded 2)))))))))
 
 (t/deftest trim-history-preserves-images
   (t/testing "trimming cuts at user messages — it must not strip their images"
@@ -227,19 +193,9 @@
                  {:role :assistant :text "ok" :tool-calls []}
                  {:role :user :text "and this" :images [png jpg]}]
         out     (agent/strip-images history)]
-    (t/is (every? (comp nil? :images) out))
-    (t/is (= ["image" "image" "image"]
-             (->> (agent/encode-anthropic history)
-                  (mapcat :content)
-                  (filterv map?)
-                  (filterv #(= "image" (:type %)))
-                  (mapv :type)))
+    (t/is (= 3 (count (mapcat :images history)))
           "sanity: the un-stripped history really does carry 3 images")
-    (t/is (empty? (->> (agent/encode-anthropic out)
-                       (mapcat :content)
-                       (filterv map?)
-                       (filterv #(= "image" (:type %)))))
-          "and the stripped one carries none")))
+    (t/is (every? (comp nil? :images) out) "and the stripped one carries none")))
 
 (t/deftest strip-images-leaves-a-note-in-their-place
   (t/testing "a silent disappearance invites the model to confabulate what it saw"
@@ -307,52 +263,6 @@
     (t/is (pos? (count uses)) "something survived the cut")))
 
 ;; ---------------------------------------------------------------------------
-;; The side-context runner (constructible/pure parts).
-;;
-;; run-side-turn is a bounded, READ-ONLY tool loop on a cheap model whose
-;; whole conversation lives outside the main history. The allowlist is a
-;; safety boundary, so it is enforced twice: at construction (a write tool in
-;; the requested set is a code bug — fail fast) and per call (a model naming a
-;; tool it was never offered gets an error result, not an execution).
-;; ---------------------------------------------------------------------------
-
-(t/deftest side-turn-rejects-write-tools-at-construction
-  (t/is (thrown-with-msg? js/Error #"read-only"
-                          (agent/run-side-turn {:model "m" :system "s" :user-text "u"
-                                                :tools ["read_design" "create_shape"]}))))
-
-(t/deftest side-turn-accepts-the-readonly-set
-  (t/testing "constructing with only read tools returns an observable (no throw)"
-    (t/is (some? (agent/run-side-turn {:model "m" :system "s" :user-text "u"
-                                       :tools ["read_design" "find_shapes"
-                                               "audit_file" "get_design_skills"]})))))
-
-(defn- buffered-response
-  [payload]
-  {:status 200 :body (js/JSON.stringify (clj->js payload))})
-
-(t/deftest decode-buffered-round-parses-text-tools-and-usage
-  (let [out (agent/decode-buffered-round
-             (buffered-response
-              {:content [{:type "text" :text "Hel"}
-                         {:type "text" :text "lo"}
-                         {:type "tool_use" :id "c1" :name "read_design" :input {:depth 2}}]
-               :usage {:input_tokens 10 :output_tokens 25
-                       :cache_read_input_tokens 4 :cache_creation_input_tokens 2}}))]
-    (t/is (= "Hello" (:text out)) "text blocks concatenate")
-    (t/is (= [{:id "c1" :name "read_design" :input {:depth 2}}] (:tool-calls out)))
-    (t/is (= {:input-tokens 10 :output-tokens 25 :cache-read-tokens 4
-              :cache-write-tokens 2 :requests 1}
-             (:usage out)))))
-
-(t/deftest decode-buffered-round-throws-on-provider-error
-  (t/is (thrown-with-msg? js/Error #"nope"
-                          (agent/decode-buffered-round
-                           {:status 400
-                            :body (js/JSON.stringify
-                                   (clj->js {:error {:message "nope"}}))}))))
-
-;; ---------------------------------------------------------------------------
 ;; Auto-compaction (the pure halves).
 ;;
 ;; Past a size threshold the history is replaced by [one summary message + the
@@ -394,7 +304,7 @@
 (t/deftest direction-nudge-rides-the-user-message
   (let [msgs [{:role :user :text "build a pricing page"
                :direction-nudge "COMMIT TO A DIRECTION"}]
-        body (get-in (agent/encode-anthropic msgs) [0 :content])]
+        body (agent/user-text (first msgs))]
     (t/is (str/includes? body "Visual direction"))
     (t/is (str/includes? body "COMMIT TO A DIRECTION"))
     (t/is (str/includes? body "build a pricing page"))))
@@ -480,11 +390,8 @@
 ;; ---------------------------------------------------------------------------
 ;; Images coming back FROM a tool (render_board).
 ;;
-;; A different seam from user attachments and a genuinely asymmetric one:
-;; Anthropic's tool_result content is block-capable, so the render goes
-;; straight back. The OpenAI dialect has nowhere to put an image in a `tool`
-;; message at all — dropping it silently would leave the model answering as if
-;; it had seen the picture, so it is told instead.
+;; A model that cannot read images must be told a render was there, not
+;; left answering as if it had seen the picture.
 ;; ---------------------------------------------------------------------------
 
 (def ^:private render-result
@@ -495,35 +402,13 @@
                :content "{\"rendered\":[{\"name\":\"Card\"}]}"
                :images [png jpg]}]}])
 
-(t/deftest anthropic-tool-result-carries-image-blocks
-  (let [content (->> (agent/encode-anthropic render-result) (last) :content (first))]
-    (t/is (= "tool_result" (:type content)))
-    (t/is (= "c1" (:tool_use_id content)))
-    (t/testing "text first, then the images it captions"
-      (t/is (= ["text" "image" "image"] (mapv :type (:content content)))))
-    (t/testing "bare base64 + separate media_type, same as a user image"
-      (t/is (= {:type "base64" :media_type "image/png" :data "iVBORw0KGgo="}
-               (:source (second (:content content))))))))
-
-(t/deftest anthropic-tool-result-without-images-stays-a-string
-  (t/testing "the overwhelmingly common case must not become blocks"
-    (let [history [{:role :user :text "hi"}
-                   {:role :assistant :text "" :tool-calls [{:id "c1" :name "read_design" :input {}}]}
-                   {:role :tool-results :results [{:id "c1" :content "{}"}]}]
-          content (->> (agent/encode-anthropic history) (last) :content (first))]
-      (t/is (= "{}" (:content content))))))
-
 (t/deftest tool-result-images-are-stripped-for-a-blind-model
   (let [out (agent/strip-images render-result)
         res (first (:results (last out)))]
     (t/is (nil? (:images res)))
     (t/is (str/includes? (:content res) "omitted"))
-    (t/testing "and nothing image-shaped survives to the wire"
-      (t/is (empty? (->> (agent/encode-anthropic out)
-                         (mapcat :content)
-                         (filter map?)
-                         (mapcat #(if (vector? (:content %)) (:content %) []))
-                         (filter #(= "image" (:type %)))))))))
+    (t/testing "and no result keeps an image"
+      (t/is (empty? (->> out (mapcat :results) (mapcat :images)))))))
 
 ;; --- Read-only (#148, #154): someone who may only view the file
 

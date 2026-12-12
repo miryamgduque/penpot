@@ -62,7 +62,7 @@
                                        (swap! calls conj cmd)
                                        (rx/empty)))]
       (f))
-    (filterv #{:ai-agent-round :agent-helper-round :app.util.sse/agent-service-turn}
+    (filterv #{:agent-helper-round :app.util.sse/agent-service-turn}
              @calls)))
 
 ;; --- Resolver
@@ -212,8 +212,8 @@
                       settings answers {:on-error (fn [e] (swap! errors conj e))})]
         (t/is (empty? (model-calls #(emitted (ev) (state-with :on false)))))
         (t/is (= [:agent-off] (mapv (comp :code ex-data) @errors)))
-        (t/testing "and it calls the model again once on"
-          (t/is (= [:ai-agent-round]
+        (t/testing "and it calls the model again once on, as a helper round"
+          (t/is (= [:agent-helper-round]
                    (model-calls #(emitted (ev) (state-with :off true))))))))))
 
 (t/deftest no-session-review-while-off
@@ -221,11 +221,11 @@
     (fn []
       (let [seen    (atom [])
             session {:id (uuid/next) :events [{:t 0 :type "select"}]}
-            ev      #(srev/review-session session (fn [e] (swap! seen conj e)))]
+            ev      #(srev/review-session session settings (fn [e] (swap! seen conj e)))]
         (t/is (empty? (model-calls #(emitted (ev) (state-with :on false)))))
         (t/is (= [[:error :agent-off]] @seen))
-        (t/testing "and it calls the model again once on"
-          (t/is (= [:ai-agent-round]
+        (t/testing "and it calls the model again once on, as a helper round"
+          (t/is (= [:agent-helper-round]
                    (model-calls #(emitted (ev) (state-with :off true))))))))))
 
 (t/deftest no-watcher-and-no-tick-while-off

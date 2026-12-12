@@ -411,6 +411,26 @@ const SCOUT_HEADERS = {
   "x-penpot-server-tools": "read_design,find_shapes,audit_file,get_page_meta",
 };
 
+test("the scout tools are offered only when the service can run them", async () => {
+  const t = await setup(() => ({ text: "Done." }));
+  try {
+    const scouts = ["explore_design", "fetch_page", "critique_design"];
+    const body = { ...BODY, tools: [...scouts.map(tool), tool("read_design"), tool("create_shape")] };
+    // no turn token: the server's tools are off, and nothing could run a scout
+    await drive(t.base, body, HEADERS);
+    const offered = (n) => t.fake.requests[n].body.tools.map((x) => x.name).sort();
+    assert.deepEqual(offered(0), ["create_shape", "read_design"]);
+    // the backend names its tools but sends no token: still off
+    await drive(t.base, { ...body, sessionId: "no-token" }, { ...HEADERS, "x-penpot-server-tools": "read_design,get_page_meta" });
+    assert.deepEqual(offered(1), ["create_shape", "read_design"]);
+    // with them on, the service runs all three
+    await drive(t.base, { ...body, sessionId: "server-tools" }, SCOUT_HEADERS);
+    assert.deepEqual(offered(2), [...scouts, "read_design", "create_shape"].sort());
+  } finally {
+    await t.close();
+  }
+});
+
 test("explore_design answers from a side conversation that reads with the server's tools", async () => {
   const backend = await fakeJsonServer(() => ({ content: '{"file":"Stored"}', isError: false }));
   const t = await setup(

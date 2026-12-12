@@ -10,8 +10,8 @@
   One primitive: `fetch-web-page` downloads an external page and returns
   readable text plus brand-relevant metadata (title, description, og:image,
   favicon, theme-color). The agent-side tool decides what to do with it —
-  today a side-turn digest (the raw text never enters the main conversation)
-  and brand extraction.
+  today a digest by a tool-less model in the agent service (the raw text
+  never enters the main conversation) and brand extraction.
 
   Security stance: the URL is attacker-controlled by construction, so the
   fetch rides `app.http.client` with its SSRF validation ON (checked on the

@@ -221,8 +221,11 @@
 
   Export copies the bundle to the clipboard: the audience is a bot, and the
   admin's job is to hand it somewhere else. Non-admins get a clear rejection from
-  the backend rather than a silent empty file."
-  []
+  the backend rather than a silent empty file.
+
+  `settings` is the panel's chosen `{:provider :model}`: a review runs on it
+  when the user chose no helper model."
+  [{:keys [settings]}]
   (let [session    (mf/deref refs/session-recorder)
         sessions   (mf/deref refs/design-sessions)
         recording? (true? (:active? session))
@@ -267,6 +270,7 @@
 
         on-review
         (mf/use-fn
+         (mf/deps settings)
          (fn [id]
            (reset! note* (tr "workspace.session-recorder.reviewing"))
            (st/emit!
@@ -277,6 +281,7 @@
                  (st/emit!
                   (srev/review-session
                    session
+                   settings
                    (fn [[kind payload]]
                      (case kind
                        ;; the critique goes to the agent transcript: it is a

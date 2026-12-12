@@ -7,9 +7,15 @@
 (ns frontend-tests.data.workspace-skill-gen-test
   "US #9 Phase 03: parse/normalize the model's generation reply into a skill map."
   (:require
+   [app.common.uuid :as uuid]
+   [app.config :as cf]
    [app.main.data.workspace.skill-gen :as sg]
+   [app.main.repo :as rp]
+   [beicon.v2.core :as rx]
    [cljs.test :refer [deftest is testing]]
-   [cuerdas.core :as str]))
+   [cuerdas.core :as str]
+   [frontend-tests.helpers.agent-opt-out :as opt-out]
+   [frontend-tests.helpers.mock :as mock]))
 
 (def answers
   {:what "Check all copy against a tone"
@@ -60,3 +66,58 @@
   (testing "no name/label → slug of the 'what'"
     (is (= "check-all-copy-against-a-tone"
            (:name (sg/parse-generation answers "{\"body\":\"b\"}"))))))
+
+;; --- The transport: one helper round in the agent service
+
+(def ^:private file-id (uuid/next))
+
+(def ^:private agent-on-state
+  {:profile {:id (uuid/next) :props {:agent-disabled false}}
+   :current-file-id file-id
+   :agent-file-state {file-id :account}})
+
+(defn- generate
+  "Run `generate-skill` against a stubbed backend whose helper round answers
+  `text`. Returns `{:sent [[cmd params] …] :skill … :error …}`."
+  [settings text]
+  (let [sent (atom [])
+        out  (atom {})]
+    (with-redefs [cf/flags (conj cf/flags :design-agent)
+                  rp/cmd!  (mock/stub (fn [cmd params]
+                                        (swap! sent conj [cmd params])
+                                        (rx/of {:provider "openai" :model "gpt-helper" :text text
+                                                :usage {:input 10 :output 20 :requests 1}})))]
+      (opt-out/with-store-state
+        agent-on-state
+        #(rx/sub! (sg/generate-skill settings answers)
+                  (fn [skill] (swap! out assoc :skill skill))
+                  (fn [cause] (swap! out assoc :error cause)))))
+    (assoc @out :sent @sent)))
+
+(def ^:private usable
+  "{\"name\":\"tone-checker\",\"label\":\"Tone checker\",\"category\":\"Audits\",\"body\":\"# Playbook\"}")
+
+(deftest generation-goes-through-the-helper-round
+  (let [{:keys [sent skill]} (generate {:provider "anthropic" :model "claude-main"} usable)
+        [cmd params]         (first sent)]
+    (is (= [:agent-helper-round] (mapv first sent)))
+    (testing "the generator instructions are the system prompt"
+      (is (str/includes? (:system params) "Reply with ONLY a JSON object")))
+    (testing "the user's answers are the text"
+      (is (str/includes? (:text params) "Check all copy against a tone"))
+      (is (str/includes? (:text params) "Check the tone on this screen."))
+      (is (str/includes? (:text params) "on-call")))
+    (testing "the panel's model rides along, for when no helper is chosen"
+      (is (= "anthropic" (:provider params)))
+      (is (= "claude-main" (:model params))))
+    (is (= #{:provider :model :system :text} (set (keys params))))
+    (is (= :agent-helper-round cmd))
+    (is (= (sg/parse-generation answers usable) skill)
+        "a usable reply makes the same skill as before")))
+
+(deftest an-unusable-reply-is-the-retryable-error
+  (let [{:keys [skill error]} (generate {:provider "anthropic" :model "claude-main"}
+                                        "Sorry, I can't help with that.")]
+    (is (nil? skill))
+    (is (= :skill-generation-failed (:code (ex-data error))))
+    (is (str/includes? (ex-message error) "try again"))))

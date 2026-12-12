@@ -49,6 +49,9 @@ credential the tools use.
 | `generate_code` | the exporter, in the frontend's render page | the generators render the workspace's own components, so they run where those are: a page of the exporter's browser pool, handed the shapes and nothing else |
 | `ask_user`, `switch_page`, `render_board` | the connected workspace | only a workspace can ask the user or move their view; a board is rendered by the engine the user is looking at (by the exporter when no workspace is connected) |
 
+`explore_design`, `fetch_page` and `critique_design` run here or nowhere. A
+turn with no turn token (server tools off) is not offered them.
+
 Before a server tool runs, the service asks the workspace to save what it has
 not saved and to say what the user is looking at (page, selection, active
 rules). After the exporter commits, the workspace is told which revision was

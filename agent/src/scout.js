@@ -120,6 +120,9 @@ const blank = (value) => typeof value !== "string" || value.trim() === "";
 const refused = (content) => ({ content, isError: true });
 const answered = (value) => ({ content: JSON.stringify(value), isError: false });
 
+/** Every tool this service runs on a side conversation. */
+export const SCOUT_TOOLS = new Set(["explore_design", "fetch_page", "critique_design"]);
+
 /**
  * The scout tools this turn can offer, given the tools the backend runs.
  */

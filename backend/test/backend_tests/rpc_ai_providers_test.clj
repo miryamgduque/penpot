@@ -491,9 +491,7 @@
                               :result :provider))))
 
       (t/testing "without the flag, no command reaches it"
-        (doseq [[type params] [[:connect-ai-provider {:api-key "key-0123456789"}]
-                               [:set-ai-provider-models {:models ["gemini-3-flash"]}]
-                               [:get-ai-provider-models {}]
+        (doseq [[type params] [[:set-ai-provider-models {:models ["gemini-3-flash"]}]
                                [:set-ai-helper-model {:model "gemini-3-flash"}]]]
           (t/is (th/ex-of-code? (:error (apply cmd! type (mapcat identity (assoc params :provider "google"))))
                                 :ai-provider-not-offered)

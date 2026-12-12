@@ -41,9 +41,8 @@ combination in `agent-opt-out-test`:
 - Stop: `agent-access/turned-off` ends the watcher and a running turn.
 
 Not enforced, by design (server, non-goal): RPCs `agent-helper-round`,
-`agent-service-turn`, `connect-ai-provider`, `get-ai-provider-models`.
-The last two are not called by the frontend. `fetch-web-page` is an agent
-tool, only inside a turn.
+`agent-service-turn`. `fetch-web-page` is an agent tool, only inside a
+turn.
 
 ## UI surfaces
 

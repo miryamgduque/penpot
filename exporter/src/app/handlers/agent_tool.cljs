@@ -202,10 +202,6 @@
                           (if (string? input) input "{}")
                           (if (string? context) context "{}"))
 
-           (zero? (pool/capacity))
-           ;; no engine here: the caller runs the tool where it used to
-           (p/resolved {:fallback "the render engine is not enabled on this exporter"})
-
            :else
            (pool/run-tool {:token token
                            :tool tool

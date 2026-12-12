@@ -33,8 +33,8 @@ Without it the panel says the service is not configured.
 
 ## Where tools run
 
-With the flag `design-agent-server-tools` (backend and exporter) the tools
-run on the server. Each turn carries a turn token from the backend, naming
+With the backend flag `design-agent-server-tools` the tools run on the
+server. Each turn carries a turn token from the backend, naming
 one profile, one file, one conversation and one turn; it is the only
 credential the tools use.
 
@@ -57,12 +57,11 @@ written and catches up before anything else is asked of it.
 A server tool can still answer with a fallback, and the workspace then runs
 the call. With the exporter set up as above, these are the cases left:
 
-| Fallback | Reason |
-|---|---|
-| "the render engine is not enabled on this exporter" | the exporter was started without `design-agent-server-tools`, or without the render-wasm build: it has no engine to lay out or measure with |
-| "a font this text uses is not available to the server" | a font file could not be downloaded (a Google font the proxy cannot reach, a team font whose file is gone or over 8 MB): the text cannot be measured, and a guessed size would be committed as fact |
-| "the tool did not settle on the server" | a guard: a tool asked for tokens or fonts more times than it should ever need to |
-| "the code generator could not run on the server" | the exporter's browser could not load the render page or run the generator in it |
+| Fallback | Reason | Returned by |
+|---|---|---|
+| "a font this text uses is not available to the server" | a font file could not be downloaded (a Google font the proxy cannot reach, a team font whose file is gone or over 8 MB): the text cannot be measured, and a guessed size would be committed as fact | `exporter/src/app/wasm/agent_tools.cljs` |
+| "the tool did not settle on the server" | a guard: a tool asked for tokens or fonts more times than it should ever need to | `exporter/src/app/wasm/agent_tools.cljs` |
+| "the code generator could not run on the server" | the exporter's browser could not load the render page or run the generator in it | `exporter/src/app/handlers/agent_tool.cljs` |
 
 The other fallbacks in `common/src/app/common/agent/` are for a host that
 does not supply something the exporter always does (the engine, the font
@@ -85,7 +84,8 @@ Without the flag there is no turn token and every tool runs in the workspace.
 
 `PENPOT_BACKEND_URI` (default `http://localhost:6060`) and
 `PENPOT_EXPORTER_URI` (default `http://localhost:6061`) are where the service
-reaches them. The exporter needs the same flag to start its engine workers.
+reaches them. The exporter needs no flag: it always starts its engine
+workers (at least one, `wasm-worker-pool-max` at most).
 
 ## External MCP servers
 

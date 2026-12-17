@@ -1149,7 +1149,7 @@
        [:> text* {:as "span"
                   :typography t/body-small
                   :class (stl/css :beta)}
-        (tr "integrations.mcp-server.title.beta")]]
+        (tr "integrations.ai-provider.title.beta")]]
 
       [:> text* {:as "div"
                  :typography t/body-medium
@@ -1273,7 +1273,7 @@
        [:> text* {:as "span"
                   :typography t/body-small
                   :class (stl/css :beta)}
-        (tr "integrations.mcp-server.title.beta")]]
+        (tr "integrations.ai-provider.title.beta")]]
 
       [:> text* {:as "div"
                  :typography t/body-medium

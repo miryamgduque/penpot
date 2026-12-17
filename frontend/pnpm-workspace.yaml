@@ -3,7 +3,6 @@ storeDir: ../.pnpm-store
 packages:
   - "packages/draft-js"
   - "packages/mousetrap"
-  - "packages/tokenscript"
   - "packages/ui"
 
 patchedDependencies:

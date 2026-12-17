@@ -82,7 +82,7 @@
           [:> subscription-page* {:profile profile}]
 
           :settings-integrations
-          [:> integrations-page*]
+          [:> integrations-page* {:query (get-in route [:params :query])}]
 
           :settings-notifications
           [:> notifications-page* {:profile profile}]

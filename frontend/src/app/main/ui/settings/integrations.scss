@@ -287,6 +287,16 @@
   white-space: nowrap;
 }
 
+.agent-mcp-sign-in-expired {
+  color: var(--color-accent-warning);
+  white-space: nowrap;
+}
+
+.agent-mcp-form-actions {
+  display: flex;
+  gap: var(--sp-s);
+}
+
 .provider-key-form {
   display: flex;
   flex-direction: column;

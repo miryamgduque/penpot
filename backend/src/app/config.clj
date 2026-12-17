@@ -186,6 +186,10 @@
     ;; reverted, in hours (e.g. 720h); 30 days when unset
     [:agent-change-max-age {:optional true} ::ct/duration]
     [:agent-service-shared-key {:optional true} :string]
+    ;; Clients an admin registered with the authorization servers of MCP
+    ;; servers that take no other: a JSON object by issuer,
+    ;; {"<issuer>": {"client_id": …, "client_secret": …}}
+    [:agent-mcp-oauth-clients {:optional true} :string]
     ;; The public index of community recipes for the design agent: a JSON
     ;; file listing recipe files. Unset, there is no community source.
     [:recipe-community-index-uri {:optional true} ::sm/uri]

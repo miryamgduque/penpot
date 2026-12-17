@@ -25,6 +25,7 @@
   no longer be decrypted (the instance secret changed) reads as
   `:ai-provider-key-unreadable` and the user reconnects the provider."
   (:require
+   [app.agent.mcp-oauth :as oauth]
    [app.common.data :as d]
    [app.common.exceptions :as ex]
    [app.common.json :as json]
@@ -36,6 +37,7 @@
    [app.db :as db]
    [app.http.client :as http]
    [app.http.sse :as sse]
+   [app.mcp.oauth-state :as oauth-state]
    [app.rpc :as-alias rpc]
    [app.rpc.commands.agent-tools :as agent-tools]
    [app.rpc.commands.ai-endpoints :as endpoints]
@@ -531,23 +533,36 @@
 ;; agent service, never by the browser, so its address is held to the same
 ;; rule as any address a user gives the backend to fetch, and its token is
 ;; kept like a provider key: encrypted, and never returned.
+;;
+;; A server connects either with a fixed token the user pastes (`auth_kind`
+;; 'token') or by signing in with the service (`auth_kind` 'oauth', see
+;; `app.agent.mcp-oauth`). For the latter the backend keeps the access and
+;; refresh tokens and refreshes them before a turn hands them over; the agent
+;; service sees a bearer token either way.
 
 (def ^:private max-mcp-servers 8)
 
 (def ^:private mcp-server-name-re #"^[A-Za-z0-9_-]{1,32}$")
 
-(defn- check-mcp-enabled!
+(defn- check-mcp-enabled
   []
   (when-not (contains? cf/flags :design-agent-mcp)
     (ex/raise :type :restriction
               :code :mcp-servers-not-enabled
               :hint "connecting external MCP servers is not enabled on this Penpot instance")))
 
-(defn- check-mcp-url!
+(defn- check-mcp-name
+  [name]
+  (when-not (re-matches mcp-server-name-re name)
+    (ex/raise :type :validation
+              :code :mcp-server-name-invalid
+              :hint "the name can have letters, digits, - and _, up to 32 of them")))
+
+(defn- check-mcp-url
   "A server has to be reached over https, at a public address."
   [url]
   (let [uri (try (java.net.URI. url) (catch Throwable _ nil))]
-    (when-not (= "https" (some-> uri .getScheme str/lower))
+    (when-not (and (some? uri) (oauth/secure-scheme? uri))
       (ex/raise :type :validation
                 :code :mcp-server-url-not-https
                 :hint "the server address must start with https://"))
@@ -561,19 +576,33 @@
         (catch Throwable _ nil))
       []))
 
+(defn- oauth?
+  [row]
+  (= "oauth" (:auth-kind row)))
+
 (defn- mcp-server-row->entry
   "What a client may know of a registered server."
   [row]
-  {:id (:id row)
-   :name (:name row)
-   :url (:url row)
-   :has-token (some? (:token row))
-   :is-enabled (:is-enabled row)
-   :disabled-tools (disabled-tools row)})
+  (cond-> {:id (:id row)
+           :name (:name row)
+           :url (:url row)
+           :auth-kind (or (:auth-kind row) "token")
+           :has-token (some? (:token row))
+           :is-enabled (:is-enabled row)
+           :disabled-tools (disabled-tools row)}
+    (oauth? row)
+    (assoc :oauth-status (:oauth-status row))))
 
 (defn- get-mcp-server-rows
   [cfg profile-id]
   (db/query cfg :profile-mcp-server {:profile-id profile-id} {:order-by [[:name :asc]]}))
+
+(defn- check-mcp-limit
+  [rows existing]
+  (when (and (nil? existing) (>= (count rows) max-mcp-servers))
+    (ex/raise :type :restriction
+              :code :mcp-servers-limit-reached
+              :hint (str "at most " max-mcp-servers " MCP servers can be connected"))))
 
 (def ^:private schema:get-agent-mcp-servers
   [:map {:title "get-agent-mcp-servers"}])
@@ -597,19 +626,19 @@
     [:vector {:max 256} [:string {:min 1 :max 128}]]]])
 
 (sv/defmethod ::set-agent-mcp-server
-  "Connects an MCP server under `name`, or changes the one that has it."
+  "Connects an MCP server under `name`, or changes the one that has it. A
+  token given for a server connected by signing in turns it into one that
+  uses the token; another address for it asks for a new sign-in."
   {::doc/added "2.20"
    ::sm/params schema:set-agent-mcp-server
    ::db/transaction true}
   [cfg {:keys [::rpc/profile-id name url token is-enabled disabled-tools] :as params}]
-  (check-mcp-enabled!)
-  (when-not (re-matches mcp-server-name-re name)
-    (ex/raise :type :validation
-              :code :mcp-server-name-invalid
-              :hint "the name can have letters, digits, - and _, up to 32 of them"))
-  (check-mcp-url! url)
+  (check-mcp-enabled)
+  (check-mcp-name name)
+  (check-mcp-url url)
   (let [rows     (get-mcp-server-rows cfg profile-id)
         existing (d/seek #(= name (:name %)) rows)
+        token?   (and (contains? params :token) (not (str/blank? token)))
         token    (cond
                    (not (contains? params :token)) (:token existing)
                    (str/blank? token)              nil
@@ -619,18 +648,24 @@
                    ;; another address is another server: its tools are not
                    ;; the ones that were switched off
                    (= url (:url existing))       (:disabled-tools existing)
+                   :else                         nil)
+        ;; what changes of a server connected by signing in
+        sign-in  (cond
+                   (not (oauth? existing))       nil
+                   token?                        {:auth-kind "token" :oauth nil
+                                                  :oauth-status nil :oauth-expires-at nil}
+                   (not= url (:url existing))    {:oauth nil :oauth-status "pending"
+                                                  :oauth-expires-at nil}
                    :else                         nil)]
-    (when (and (nil? existing) (>= (count rows) max-mcp-servers))
-      (ex/raise :type :restriction
-                :code :mcp-servers-limit-reached
-                :hint (str "at most " max-mcp-servers " MCP servers can be connected")))
+    (check-mcp-limit rows existing)
     (-> (if existing
           (db/update! cfg :profile-mcp-server
-                      {:url url
-                       :token token
-                       :disabled-tools off
-                       :is-enabled (if (some? is-enabled) is-enabled (:is-enabled existing))
-                       :updated-at (ct/now)}
+                      (merge {:url url
+                              :token token
+                              :disabled-tools off
+                              :is-enabled (if (some? is-enabled) is-enabled (:is-enabled existing))
+                              :updated-at (ct/now)}
+                             sign-in)
                       {:id (:id existing)}
                       {::db/return-keys true})
           (db/insert! cfg :profile-mcp-server
@@ -642,45 +677,268 @@
                        :is-enabled (if (some? is-enabled) is-enabled true)}))
         (mcp-server-row->entry))))
 
+;; --- Signing in to a server (OAuth)
+;;
+;; `start-agent-mcp-oauth` discovers how to sign in, registers Penpot with the
+;; authorization server when needed, keeps the server waiting for the sign-in
+;; and answers the address the browser opens. The flow (client, PKCE verifier)
+;; waits in Redis, encrypted and bound to the profile, under the handle sent
+;; as `state`; the callback (`app.http.agent-mcp-oauth`) calls
+;; `complete-mcp-oauth` with what the browser brought back.
+
+(def ^:private oauth-flow-kind :agent-flow)
+
+;; seconds a sign-in may take
+(def ^:private oauth-flow-ttl 600)
+
+;; a token that expires within this is refreshed before it is handed over
+(def ^:private refresh-margin (ct/duration {:seconds 60}))
+
+(defn- read-oauth
+  "The decrypted tokens and client of a server connected by signing in, or
+  nil when there are none or they cannot be read."
+  [cfg row]
+  (try
+    (some-> (:oauth row) (->> (decrypt-key cfg (:name row))) (json/decode :key-fn keyword))
+    (catch Throwable _ nil)))
+
+(defn- oauth-columns
+  "The columns that keep a set of tokens."
+  [cfg flow {:keys [access-token refresh-token expires-in]}]
+  {:oauth (encrypt-key cfg (json/encode (-> flow
+                                            (dissoc :verifier)
+                                            (assoc :access-token access-token
+                                                   :refresh-token refresh-token))))
+   :oauth-status "connected"
+   :oauth-expires-at (when (some? expires-in)
+                       (ct/plus (ct/now) (ct/duration {:seconds expires-in})))})
+
+(def ^:private schema:start-agent-mcp-oauth
+  [:map {:title "start-agent-mcp-oauth"}
+   [:name [:string {:min 1 :max 32}]]
+   [:url [:string {:min 1 :max 2048}]]])
+
+(sv/defmethod ::start-agent-mcp-oauth
+  "Starts connecting an MCP server under `name` by signing in with the
+  service. The server is kept waiting for the sign-in (one that was signed
+  in at the same address stays usable until the new sign-in completes); the
+  answer is the address the browser opens to sign in."
+  {::doc/added "2.20"
+   ::sm/params schema:start-agent-mcp-oauth}
+  [cfg {:keys [::rpc/profile-id name url]}]
+  (check-mcp-enabled)
+  (check-mcp-name name)
+  (check-mcp-url url)
+  (let [rows      (get-mcp-server-rows cfg profile-id)
+        existing  (d/seek #(= name (:name %)) rows)
+        _         (check-mcp-limit rows existing)
+        discovery (oauth/discover cfg url)
+        client    (oauth/register-client cfg discovery)
+        pkce      (oauth/pkce-pair)
+        flow      (merge (select-keys discovery [:issuer :resource :token-endpoint
+                                                 :revocation-endpoint :iss-supported])
+                         client
+                         {:verifier (:verifier pkce)})
+        same      (and (oauth? existing) (= url (:url existing)))]
+    (db/tx-run! cfg
+                (fn [cfg]
+                  (if existing
+                    (db/update! cfg :profile-mcp-server
+                                (cond-> {:url url
+                                         :auth-kind "oauth"
+                                         :token nil
+                                         :updated-at (ct/now)}
+                                  (not= url (:url existing))
+                                  (assoc :disabled-tools nil)
+
+                                  (not same)
+                                  (assoc :oauth nil :oauth-status "pending" :oauth-expires-at nil))
+                                {:id (:id existing)})
+                    (db/insert! cfg :profile-mcp-server
+                                {:profile-id profile-id
+                                 :name name
+                                 :url url
+                                 :auth-kind "oauth"
+                                 :oauth-status "pending"
+                                 :is-enabled true}))))
+    (let [handle (oauth-state/create! cfg oauth-flow-kind
+                                      {:profile-id (str profile-id)
+                                       :name name
+                                       :url url
+                                       :flow (encrypt-key cfg (json/encode flow))}
+                                      oauth-flow-ttl)]
+      {:authorize-uri (oauth/authorization-uri (merge discovery client) pkce handle)})))
+
+(defn- sign-in-failed
+  ([code hint] (sign-in-failed code hint nil))
+  ([code hint name]
+   (ex/raise :type :validation :code code :hint hint :name name)))
+
+(defn complete-mcp-oauth
+  "Ends a sign-in the browser came back from with `params` (the callback's
+  `state`, `code`, `error`, `iss`) → the name of the server it connected.
+  Only the profile that started it can end it, and only once. Raises with a
+  `:code` naming what failed."
+  [cfg profile-id {:keys [state code error iss]}]
+  (let [record (oauth-state/read! cfg oauth-flow-kind state)
+        value  (:value record)]
+    (when-not (and (some? record) (= (str profile-id) (:profile-id value)))
+      (sign-in-failed :mcp-oauth-state-invalid "the sign-in is not known, or not this account's"))
+    (when-not (oauth-state/consume! cfg oauth-flow-kind state record)
+      (sign-in-failed :mcp-oauth-state-invalid "the sign-in was already used"))
+    (let [name (:name value)
+          flow (json/decode (decrypt-key cfg name (:flow value)) :key-fn keyword)]
+      (when (some? error)
+        (sign-in-failed :mcp-oauth-denied "the service did not let Penpot in" name))
+      ;; RFC 9207: the answer has to come from the server that was asked
+      (when (or (and (some? iss) (not= (str/rtrim iss "/") (:issuer flow)))
+                (and (nil? iss) (:iss-supported flow)))
+        (sign-in-failed :mcp-oauth-issuer-mismatch "the sign-in came back from another server" name))
+      (when-not (string? code)
+        (sign-in-failed :mcp-oauth-denied "the service sent no code" name))
+      (let [result (oauth/exchange-code cfg flow code (:verifier flow))
+            tokens (:tokens result)]
+        (when (nil? tokens)
+          (sign-in-failed :mcp-oauth-exchange-failed "the service did not give Penpot a token" name))
+        (let [updated (db/update! cfg :profile-mcp-server
+                                  (assoc (oauth-columns cfg flow tokens)
+                                         :auth-kind "oauth"
+                                         :token nil
+                                         :updated-at (ct/now))
+                                  {:profile-id profile-id :name name :url (:url value)})]
+          ;; removed or moved while the user was signing in: nothing keeps
+          ;; these tokens, so the service may forget them
+          (when (zero? (db/get-update-count updated))
+            (oauth/revoke-tokens cfg (merge flow tokens))
+            (sign-in-failed :mcp-server-not-found "the server was removed while signing in" name))
+          name)))))
+
+(defn- fresh?
+  [row]
+  (let [expires-at (:oauth-expires-at row)]
+    (or (nil? expires-at)
+        (ct/is-after? expires-at (ct/plus (ct/now) refresh-margin)))))
+
+(defn- mark-expired
+  [cfg row]
+  (db/update! cfg :profile-mcp-server
+              {:oauth-status "expired" :updated-at (ct/now)}
+              {:id (:id row)})
+  {:left-out "its sign-in expired; sign in again in Settings → Integrations"})
+
+(defn- refresh-access
+  "Refreshes the tokens of a row the caller holds locked."
+  [cfg row]
+  (let [stored (read-oauth cfg row)]
+    (cond
+      (not= "connected" (:oauth-status row))
+      {:left-out "its sign-in expired; sign in again in Settings → Integrations"}
+
+      (nil? stored)
+      (mark-expired cfg row)
+
+      ;; another turn refreshed it while this one waited for the row
+      (fresh? row)
+      {:token (:access-token stored)}
+
+      (not (string? (:refresh-token stored)))
+      (mark-expired cfg row)
+
+      :else
+      (let [{:keys [tokens rejected]} (oauth/refresh-tokens cfg stored (:refresh-token stored))]
+        (cond
+          (some? tokens)
+          (do
+            (db/update! cfg :profile-mcp-server
+                        (assoc (oauth-columns cfg stored tokens) :updated-at (ct/now))
+                        {:id (:id row)})
+            {:token (:access-token tokens)})
+
+          (some? rejected)
+          (mark-expired cfg row)
+
+          :else
+          {:left-out "its sign-in could not be refreshed just now"})))))
+
+(defn- get-oauth-access
+  "The access token of a server connected by signing in → `{:token …}`, or
+  `{:left-out reason}` when the server cannot be used now. A token about to
+  expire is refreshed first, holding the row so that two turns at once do
+  not both spend one refresh token."
+  [cfg row]
+  (case (:oauth-status row)
+    "connected"
+    (if-let [token (and (fresh? row) (:access-token (read-oauth cfg row)))]
+      {:token token}
+      (db/tx-run! cfg (fn [cfg]
+                        (if-let [row (db/get* cfg :profile-mcp-server {:id (:id row)}
+                                              {::db/for-update true})]
+                          (refresh-access cfg row)
+                          {:left-out "it was removed"}))))
+
+    "expired"
+    {:left-out "its sign-in expired; sign in again in Settings → Integrations"}
+
+    {:left-out "nobody has signed in to it yet; sign in in Settings → Integrations"}))
+
 (def ^:private schema:delete-agent-mcp-server
   [:map {:title "delete-agent-mcp-server"}
    [:name [:string {:min 1 :max 32}]]])
 
 (sv/defmethod ::delete-agent-mcp-server
+  "Removes a server. The tokens of one connected by signing in are revoked
+  with the service when it offers that."
   {::doc/added "2.20"
    ::sm/params schema:delete-agent-mcp-server}
   [cfg {:keys [::rpc/profile-id name]}]
-  (db/delete! cfg :profile-mcp-server {:profile-id profile-id :name name})
-  nil)
+  (let [row (db/get* cfg :profile-mcp-server {:profile-id profile-id :name name})]
+    (db/delete! cfg :profile-mcp-server {:profile-id profile-id :name name})
+    (when-let [stored (and (oauth? row) (read-oauth cfg row))]
+      (oauth/revoke-tokens cfg stored))
+    nil))
 
 (defn- service-mcp-server
-  "A server as the agent service takes it, or nil when its address is no
-  longer one the backend lets a user reach: what was public when it was
-  registered may not be now."
+  "A server as the agent service takes it → `{:server …}`, or `{:left-out
+  reason}`: its address may no longer be one the backend lets a user reach
+  (what was public when it was registered may not be now), or its sign-in
+  may have expired."
   [cfg {:keys [name url token] :as row}]
-  (when (try (check-mcp-url! url) true
-             (catch Throwable _ false))
-    (let [off (disabled-tools row)]
-      (cond-> {:name name :url url}
-        (seq off)
-        (assoc :disabledTools off)
+  (if-not (try (check-mcp-url url) true
+               (catch Throwable _ false))
+    {:left-out "its address can no longer be reached"}
+    (let [off    (disabled-tools row)
+          access (cond
+                   (oauth? row)    (get-oauth-access cfg row)
+                   (some? token)   {:token (decrypt-key cfg name token)}
+                   :else           {})]
+      (if-let [reason (:left-out access)]
+        {:left-out reason}
+        {:server (cond-> {:name name :url url}
+                   (seq off)
+                   (assoc :disabledTools off)
 
-        (some? token)
-        (assoc :headers {"Authorization"
-                         (str "Bearer " (decrypt-key cfg name token))})))))
+                   (some? (:token access))
+                   (assoc :headers {"Authorization" (str "Bearer " (:token access))}))}))))
 
 (defn- turn-mcp-servers
-  "The profile's enabled servers as the agent service takes them, in one
-  header value, or nil when there are none or the feature is off."
+  "The profile's enabled servers for a turn → `{:header … :left-out […]}`:
+  the servers as the agent service takes them, in one header value (nil when
+  there are none), and the `{:name :reason}` of those the turn goes on
+  without. Nil when the feature is off."
   [cfg profile-id]
   (when (contains? cf/flags :design-agent-mcp)
-    (let [servers (into []
+    (let [results (into []
                         (comp (filter :is-enabled)
-                              (keep (partial service-mcp-server cfg)))
-                        (get-mcp-server-rows cfg profile-id))]
-      (when (seq servers)
-        (.encodeToString (java.util.Base64/getEncoder)
-                         (.getBytes ^String (json/encode servers) "UTF-8"))))))
+                              (map (fn [row] (assoc (service-mcp-server cfg row) :name (:name row)))))
+                        (get-mcp-server-rows cfg profile-id))
+          servers (into [] (keep :server) results)]
+      {:header (when (seq servers)
+                 (.encodeToString (java.util.Base64/getEncoder)
+                                  (.getBytes ^String (json/encode servers) "UTF-8")))
+       :left-out (into []
+                       (comp (filter :left-out)
+                             (map (fn [{:keys [name left-out]}] {:name name :reason left-out})))
+                       results)})))
 
 ;; --- Agent service
 ;;
@@ -769,13 +1027,18 @@
   {::doc/added "2.20"
    ::sm/params schema:get-agent-mcp-server-tools}
   [cfg {:keys [::rpc/profile-id name]}]
-  (check-mcp-enabled!)
+  (check-mcp-enabled)
   (let [row    (d/seek #(= name (:name %)) (get-mcp-server-rows cfg profile-id))
-        server (some->> row (service-mcp-server cfg))]
-    (when (nil? server)
+        result (some->> row (service-mcp-server cfg))
+        server (:server result)]
+    (when (nil? row)
       (ex/raise :type :not-found
                 :code :mcp-server-not-found
-                :hint "no such MCP server, or its address can no longer be reached"))
+                :hint "no such MCP server"))
+    (when (nil? server)
+      (ex/raise :type :validation
+                :code :mcp-server-unreachable
+                :hint (str "the server cannot be used now: " (:left-out result))))
     (let [response (agent-service-req! cfg "/v1/mcp/tools"
                                        {"x-penpot-profile-id" (str profile-id)}
                                        (json/encode {:server (dissoc server :disabledTools)})
@@ -866,7 +1129,8 @@
   (check-provider! cfg provider)
   (let [row      (connected-provider-row cfg profile-id provider)
         helper   (helper-row cfg profile-id)
-        mcp-servers (turn-mcp-servers cfg profile-id)
+        mcp      (turn-mcp-servers cfg profile-id)
+        mcp-servers (:header mcp)
         ;; what this turn changes is recorded under these two
         turn     {:turn-id (uuid/next)
                   :conversation-id (conversation-of payload)}
@@ -902,6 +1166,10 @@
                     ;; tells the panel which turn this is, so it can ask later
                     ;; what the turn changed
                     (events/tap :event (json/encode {:type "turn-ref" :turnRef (str (:turn-id turn))}))
+                    ;; the servers this turn goes on without; the service
+                    ;; names the ones it leaves out the same way
+                    (when (seq (:left-out mcp))
+                      (events/tap :event (json/encode {:type "mcp" :servers [] :refused (:left-out mcp)})))
                     (pump-agent-service-stream! (:body response))))))
 
 ;; --- One side job

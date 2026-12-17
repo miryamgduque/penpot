@@ -13,6 +13,7 @@
    [app.common.transit :as t]
    [app.db :as-alias db]
    [app.http.access-token :as actoken]
+   [app.http.agent-mcp-oauth :as-alias agent-mcp-oauth]
    [app.http.assets :as-alias assets]
    [app.http.awsns :as-alias awsns]
    [app.http.debug :as-alias debug]
@@ -240,6 +241,7 @@
    [::rpc/routes schema:routes]
    [::oidc/routes schema:routes]
    [::mcp-oauth/routes schema:routes]
+   [::agent-mcp-oauth/routes schema:routes]
    [::assets/routes schema:routes]
    [::link-preview/routes schema:routes]
    [::debug/routes schema:routes]
@@ -293,4 +295,7 @@
      (::rpc/routes cfg)]
     ;; OAuth owns form parsing, protocol JSON names and cross-origin handling;
     ;; it must not inherit the RPC transformations and session middleware above.
-    (::mcp-oauth/routes cfg)]))
+    (::mcp-oauth/routes cfg)
+    ;; signing in to an external MCP server for the design agent: its own
+    ;; session check, and it answers with redirects, not RPC errors
+    (::agent-mcp-oauth/routes cfg)]))

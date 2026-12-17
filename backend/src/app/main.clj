@@ -16,6 +16,7 @@
    [app.db :as-alias db]
    [app.email :as-alias email]
    [app.http :as-alias http]
+   [app.http.agent-mcp-oauth :as-alias http.agent-mcp-oauth]
    [app.http.assets :as-alias http.assets]
    [app.http.awsns :as http.awsns]
    [app.http.client :as-alias http.client]
@@ -573,8 +574,16 @@
     ::http.assets/routes (ig/ref ::http.assets/routes)
     ::http.link-preview/routes (ig/ref ::http.link-preview/routes)
     ::http.mcp-oauth/routes (ig/ref ::http.mcp-oauth/routes)
+    ::http.agent-mcp-oauth/routes (ig/ref ::http.agent-mcp-oauth/routes)
     ::http.ws/routes     (ig/ref ::http.ws/routes)
     ::http.awsns/routes  (ig/ref ::http.awsns/routes)}
+
+   ::http.agent-mcp-oauth/routes
+   {::db/pool (ig/ref ::db/pool)
+    ::rds/pool (ig/ref ::rds/pool)
+    ::setup/props (ig/ref ::setup/props)
+    ::session/manager (ig/ref ::session/manager)
+    ::http.client/client (ig/ref ::http.client/client)}
 
    ::http.mcp-oauth/routes
    {::db/pool (ig/ref ::db/pool)

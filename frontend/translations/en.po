@@ -2651,8 +2651,9 @@ msgstr "Connected services"
 msgid "integrations.agent-mcp.description"
 msgstr ""
 "Connect MCP servers of other services so the Penpot Agent can use their "
-"tools. They are called from Penpot's server, over https; a token is stored "
-"encrypted and never shown again. What a connected service returns reaches "
+"tools. They are called from Penpot's server, over https. Connect with a "
+"token, or sign in with the service; tokens are stored encrypted and never "
+"shown again. What a connected service returns reaches "
 "an agent that can edit your files: connect only services you trust."
 
 msgid "integrations.agent-mcp.name.label"
@@ -2720,6 +2721,40 @@ msgstr "No more services can be connected. Remove one first."
 
 msgid "integrations.agent-mcp.error.generic"
 msgstr "The service could not be connected."
+
+msgid "integrations.agent-mcp.error.no-sign-in"
+msgstr ""
+"This service does not say how to sign in to it. Connect it with a token "
+"instead."
+
+msgid "integrations.agent-mcp.error.no-client"
+msgstr ""
+"This service does not let Penpot sign in to it. An administrator of this "
+"Penpot instance can register Penpot with the service."
+
+msgid "integrations.agent-mcp.error.sign-in-refused"
+msgstr "The service was not connected: the sign-in was refused."
+
+msgid "integrations.agent-mcp.error.sign-in-failed"
+msgstr "The service was not connected: the sign-in did not complete."
+
+msgid "integrations.agent-mcp.sign-in-with-service"
+msgstr "Sign in with the service"
+
+msgid "integrations.agent-mcp.sign-in"
+msgstr "Sign in"
+
+msgid "integrations.agent-mcp.sign-in-again"
+msgstr "Sign in again"
+
+msgid "integrations.agent-mcp.signed-in"
+msgstr "Signed in"
+
+msgid "integrations.agent-mcp.sign-in-expired"
+msgstr "Sign-in expired"
+
+msgid "integrations.agent-mcp.not-signed-in"
+msgstr "Not signed in"
 
 msgid "integrations.ai-provider.enabled-files"
 msgid_plural "integrations.ai-provider.enabled-files"

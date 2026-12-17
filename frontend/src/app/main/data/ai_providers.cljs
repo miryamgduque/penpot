@@ -15,6 +15,7 @@
   read an image decides how a turn is encoded, not just how a button renders."
   (:require
    [app.main.repo :as rp]
+   [app.main.router :as rt]
    [beicon.v2.core :as rx]
    [potok.v2.core :as ptk]))
 
@@ -240,6 +241,20 @@
         (->> (rp/cmd! :set-agent-mcp-server params)
              (rx/tap on-success)
              (rx/map (fn [_] (fetch-agent-mcp-servers)))
+             (rx/catch on-error))))))
+
+(defn start-agent-mcp-oauth
+  "Starts connecting a server by signing in with the service: the browser
+  leaves for the service's sign-in page, and the backend sends it back to the
+  settings. on-error via params metadata."
+  [params]
+  (ptk/reify ::start-agent-mcp-oauth
+    ptk/WatchEvent
+    (watch [_ _ _]
+      (let [{:keys [on-error] :or {on-error rx/throw}} (meta params)]
+        (->> (rp/cmd! :start-agent-mcp-oauth params)
+             (rx/map (fn [{:keys [authorize-uri]}]
+                       (rt/nav-raw :href authorize-uri)))
              (rx/catch on-error))))))
 
 (defn delete-agent-mcp-server

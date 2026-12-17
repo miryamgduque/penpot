@@ -127,6 +127,7 @@
   "What the agent service would be handed for this profile's next turn."
   [profile]
   (some-> (#'ai-providers/turn-mcp-servers (assoc (system-cfg) ::db/pool th/*pool*) (:id profile))
+          :header
           (->> (.decode (java.util.Base64/getDecoder)))
           (String. "UTF-8")
           (json/decode :key-fn keyword)))
@@ -160,7 +161,8 @@
         (let [out (mcp! profile :set-agent-mcp-server :name "notes" :url "https://mcp.example.com/mcp" :token "secret-token")
               row (db/get* th/*pool* :profile-mcp-server {:profile-id (:id profile) :name "notes"})]
           (t/is (nil? (:error out)))
-          (t/is (= {:name "notes" :url "https://mcp.example.com/mcp" :has-token true :is-enabled true :disabled-tools []}
+          (t/is (= {:name "notes" :url "https://mcp.example.com/mcp" :auth-kind "token" :has-token true
+                    :is-enabled true :disabled-tools []}
                    (dissoc (:result out) :id)))
           (t/is (str/starts-with? (:token row) "enc:v1:"))
           (t/is (not (str/includes? (:token row) "secret-token")))

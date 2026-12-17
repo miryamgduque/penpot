@@ -22,6 +22,7 @@
    [app.main.data.notifications :as ntf]
    [app.main.data.profile :as du]
    [app.main.refs :as refs]
+   [app.main.router :as rt]
    [app.main.store :as st]
    [app.main.ui.components.context-menu-a11y :refer [context-menu*]]
    [app.main.ui.ds.buttons.button :refer [button*]]
@@ -1183,7 +1184,45 @@
   {:mcp-server-name-invalid   "integrations.agent-mcp.error.name"
    :mcp-server-url-not-https  "integrations.agent-mcp.error.https"
    :ssrf-blocked-target       "integrations.agent-mcp.error.private"
-   :mcp-servers-limit-reached "integrations.agent-mcp.error.limit"})
+   :mcp-servers-limit-reached "integrations.agent-mcp.error.limit"
+   :mcp-oauth-discovery-failed "integrations.agent-mcp.error.no-sign-in"
+   :mcp-oauth-no-registration "integrations.agent-mcp.error.no-client"
+   :mcp-oauth-registration-failed "integrations.agent-mcp.error.no-client"})
+
+(defn- show-mcp-error
+  [cause]
+  (let [code (:code (ex-data cause))]
+    (st/emit! (ntf/error (tr (get agent-mcp-error-keys code "integrations.agent-mcp.error.generic")))))
+  (rx/empty))
+
+(defn- sign-in-to-mcp-server
+  [params]
+  (st/emit! (dai/start-agent-mcp-oauth (with-meta params {:on-error show-mcp-error}))))
+
+(mf/defc agent-mcp-sign-in-status*
+  "Where the sign-in of a server connected by signing in stands, and the
+  button to sign in (again) when it is not usable."
+  {::mf/private true}
+  [{:keys [name url oauth-status]}]
+  (let [connected? (= "connected" oauth-status)]
+    [:*
+     [:> text* {:as "span"
+                :typography t/body-small
+                :data-testid (dm/str "agent-mcp-sign-in-status-" name)
+                :class (stl/css-case :provider-connected-tag connected?
+                                     :agent-mcp-sign-in-expired (not connected?))}
+      (case oauth-status
+        "connected" (tr "integrations.agent-mcp.signed-in")
+        "expired"   (tr "integrations.agent-mcp.sign-in-expired")
+        (tr "integrations.agent-mcp.not-signed-in"))]
+     (when-not connected?
+       [:> button* {:variant "secondary"
+                    :type "button"
+                    :data-testid (dm/str "agent-mcp-sign-in-" name)
+                    :on-click (fn [_] (sign-in-to-mcp-server {:name name :url url}))}
+        (if (= "expired" oauth-status)
+          (tr "integrations.agent-mcp.sign-in-again")
+          (tr "integrations.agent-mcp.sign-in"))])]))
 
 (mf/defc agent-mcp-server-tools*
   "What a connected server offers, one switch per tool: a tool switched off is
@@ -1237,6 +1276,12 @@
         token   (deref token*)
         ready?  (and (not (str/blank? name)) (not (str/blank? url)))
 
+        on-sign-in
+        (mf/use-fn
+         (mf/deps name url)
+         (fn [_]
+           (sign-in-to-mcp-server {:name (str/trim name) :url (str/trim url)})))
+
         on-add
         (mf/use-fn
          (mf/deps name url token)
@@ -1253,11 +1298,7 @@
                     (reset! url* "")
                     (reset! token* "")
                     (st/emit! (ntf/success (tr "integrations.agent-mcp.notification.connected" (:name params)))))
-                  :on-error
-                  (fn [cause]
-                    (let [code (:code (ex-data cause))]
-                      (st/emit! (ntf/error (tr (get agent-mcp-error-keys code "integrations.agent-mcp.error.generic")))))
-                    (rx/empty))}))))))]
+                  :on-error show-mcp-error}))))))]
 
     (mf/with-effect []
       (st/emit! (dai/fetch-agent-mcp-servers)))
@@ -1280,7 +1321,7 @@
                  :class (stl/css :color-secondary :ai-provider-description)}
        (tr "integrations.agent-mcp.description")]]
 
-     (for [{:keys [name url has-token is-enabled] :as server} servers]
+     (for [{:keys [name url has-token is-enabled auth-kind] :as server} servers]
        [:div {:key name
               :class (stl/css :provider-card)
               :data-testid (dm/str "agent-mcp-server-" name)}
@@ -1296,11 +1337,13 @@
                       :class (stl/css :color-secondary :provider-models-hint)}
             url]]
           [:div {:class (stl/css :provider-connected)}
-           (when ^boolean has-token
-             [:> text* {:as "span"
-                        :typography t/body-small
-                        :class (stl/css :provider-connected-tag)}
-              (tr "integrations.agent-mcp.token-saved")])
+           (if (= "oauth" auth-kind)
+             [:> agent-mcp-sign-in-status* server]
+             (when ^boolean has-token
+               [:> text* {:as "span"
+                          :typography t/body-small
+                          :class (stl/css :provider-connected-tag)}
+                (tr "integrations.agent-mcp.token-saved")]))
            [:> switch* {:label (tr "integrations.agent-mcp.enabled")
                         :default-checked is-enabled
                         :on-change (fn [checked]
@@ -1347,10 +1390,19 @@
                     :aria-label (tr "integrations.agent-mcp.token.label")
                     :placeholder (tr "integrations.agent-mcp.token.placeholder")
                     :on-change #(reset! token* (dom/get-target-val %))}]]
-       [:> button* {:variant "primary"
-                    :type "submit"
-                    :disabled (not ready?)}
-        (tr "integrations.agent-mcp.connect")]]]]))
+       [:div {:class (stl/css :agent-mcp-form-actions)}
+        [:> button* {:variant "primary"
+                     :type "submit"
+                     :disabled (not ready?)}
+         (tr "integrations.agent-mcp.connect")]
+        ;; for services that take no fixed token: the user signs in with
+        ;; the service, and no token is typed or shown
+        [:> button* {:variant "secondary"
+                     :type "button"
+                     :data-testid "agent-mcp-sign-in"
+                     :disabled (or (not ready?) (not (str/blank? token)))
+                     :on-click on-sign-in}
+         (tr "integrations.agent-mcp.sign-in-with-service")]]]]]))
 
 (mf/defc access-tokens-section*
   {::mf/private true}
@@ -1402,8 +1454,23 @@
          [:div (tr "integrations.access-tokens.empty.no-access-tokens")]
          [:div (tr "integrations.access-tokens.empty.add-one")]]])]))
 
+(defn sign-in-result-notification
+  "The notification for what became of a sign-in to an MCP server, from the
+  query the backend sent the browser back with; nil when it brought none."
+  [{:keys [mcp-oauth mcp-server mcp-error]}]
+  (case mcp-oauth
+    "connected"
+    (ntf/success (tr "integrations.agent-mcp.notification.connected" mcp-server))
+
+    "failed"
+    (ntf/error (if (= "mcp-oauth-denied" mcp-error)
+                 (tr "integrations.agent-mcp.error.sign-in-refused")
+                 (tr "integrations.agent-mcp.error.sign-in-failed")))
+
+    nil))
+
 (mf/defc integrations-page*
-  []
+  [{:keys [query]}]
   (let [access-tokens (mf/deref refs/access-tokens)
         props         (mf/props {:access-tokens access-tokens})
 
@@ -1424,6 +1491,14 @@
     (mf/with-effect []
       (dom/set-html-title (tr "title.settings.integrations"))
       (st/emit! (du/fetch-access-tokens)))
+
+    ;; back from signing in to a connected service: say how it went once,
+    ;; and drop the query so a reload does not say it again
+    (mf/with-effect [query]
+      (when-let [notification (sign-in-result-notification query)]
+        (st/emit! notification
+                  (dai/fetch-agent-mcp-servers)
+                  (rt/nav :settings-integrations {} ::rt/replace true))))
 
     [:section {:class (stl/css :integrations)
                :aria-labelledby "integrations-section-title"}

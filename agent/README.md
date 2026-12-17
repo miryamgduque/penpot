@@ -122,6 +122,33 @@ reported to the panel as a `server-tool` event, like one of Penpot's own.
 `PENPOT_AGENT_SERVICE_MCP_ALLOW_PRIVATE=true` lifts both address rules, for a
 server on a developer's own machine. Never in a deployment.
 
+### Servers that need OAuth
+
+A user can also connect a server by signing in with the service instead of
+pasting a token. The backend runs the whole OAuth flow
+(`backend/src/app/agent/mcp_oauth.clj`) and keeps the tokens, so this service
+still gets a plain `Authorization: Bearer` header and needs no change:
+
+- Discovery: the server's 401 challenge or its protected-resource metadata
+  (RFC 9728) names the authorization server, whose metadata (RFC 8414) gives
+  the endpoints. PKCE with S256 is required, and the server is named as the
+  resource (RFC 8707).
+- Client: one an admin configured for that authorization server
+  (`PENPOT_AGENT_MCP_OAUTH_CLIENTS`, a JSON object by issuer
+  `{"<issuer>": {"client_id": …, "client_secret": …}}`), else Penpot's client
+  metadata document at `/api/agent/mcp-oauth/client-metadata.json` when the
+  server takes one and the public URI is https, else dynamic registration.
+- Every address the backend fetches in the flow is held to the same rule as
+  the server address: https, public host, no redirects.
+- The browser comes back to `/api/agent/mcp-oauth/callback`; the sign-in must
+  have been started by the same profile, and is used once.
+- Before a turn, a token that expires within a minute is refreshed. One that
+  cannot be refreshed marks the server "sign-in expired"; the turn goes on
+  without it and the panel says so. Removing the server revokes its tokens
+  when the service offers that.
+
+Servers that accept only approved clients (Figma's) are not unlocked by this.
+
 ## Recipes: the hit rate
 
 A turn that looked for a recipe (`find_recipes`), built one (`build_recipe`)

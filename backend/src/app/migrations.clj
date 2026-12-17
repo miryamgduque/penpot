@@ -605,7 +605,10 @@
     :fn (mg/resource "app/migrations/sql/0169-mod-profile-ai-provider-table.sql")}
 
    {:name "0170-add-ai-endpoint-table"
-    :fn (mg/resource "app/migrations/sql/0170-add-ai-endpoint-table.sql")}])
+    :fn (mg/resource "app/migrations/sql/0170-add-ai-endpoint-table.sql")}
+
+   {:name "0171-mod-profile-mcp-server-table"
+    :fn (mg/resource "app/migrations/sql/0171-mod-profile-mcp-server-table.sql")}])
 
 (defn apply-migrations!
   [pool name migrations]

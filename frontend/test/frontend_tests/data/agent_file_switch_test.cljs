@@ -246,8 +246,9 @@
             tick     #(model-calls
                        (fn []
                          (with-redefs [dsh/lookup-page-objects
-                                       (mock/stub (fn [_] {shape-id {:name "Rectangle"
-                                                                     :type :rect}}))]
+                                       (mock/stub (fn [_] {shape-id {:name "Hero copy v2"
+                                                                     :type :rect
+                                                                     :parent-id uuid/zero}}))]
                            (emitted (#'ai-panel/run-semantic-tick) %))))]
 
         (t/testing "the watcher does not start"

@@ -233,3 +233,10 @@
           screen))
   (t/testing "other pages are never redirected"
     (t/is (empty? (:navs (navigate-with :off (str "?screen=dashboard-recent&team-id=" (uuid/next))))))))
+
+;; --- The agent recipes page is gone for now
+
+(t/deftest agent-recipes-page-is-not-a-route
+  ;; team recipes stay for the agent, but no page lists them
+  (t/is (not (contains? routes/routes :dashboard-agent-recipes)))
+  (t/is (nil? (#'routes/legacy-match "/dashboard/agent-recipes"))))

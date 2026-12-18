@@ -193,7 +193,7 @@
              [:> recipe-row* {:key id
                               :recipe recipe
                               :tags (cond-> [(origin-label row)]
-                                      (seq created-by-name) (conj (tr "dashboard.agent-skills.by" created-by-name))
+                                      (seq created-by-name) (conj (tr "dashboard.ai-resources.by" created-by-name))
                                       overrides-built-in    (conj (tr "dashboard.agent-recipes.replaces-built-in"))
                                       disabled              (conj (tr "dashboard.agent-recipes.disabled")))}
               [:> action* {:label (tr "dashboard.agent-recipes.export") :on-click #(download! recipe)}]
@@ -232,7 +232,7 @@
                 [:> recipe-row* {:key name
                                  :recipe offered
                                  :tags (cond-> []
-                                         (seq author) (conj (tr "dashboard.agent-skills.by" author))
+                                         (seq author) (conj (tr "dashboard.ai-resources.by" author))
                                          in-team      (conj (tr "dashboard.agent-recipes.community-in-team")))}
                  (when (and can-edit? (not in-team))
                    [:> action* {:label (tr "dashboard.agent-recipes.import")

@@ -100,7 +100,7 @@
       (doseq [route agent-access/agent-routes]
         (t/is (true? (agent-access/route-allowed? (with-account false) route)))
         (t/is (false? (agent-access/route-allowed? (with-account true) route))))
-      (t/is (= #{:dashboard-skills :dashboard-agent-skills}
+      (t/is (= #{:dashboard-ai-resources}
                agent-access/agent-routes))
       (t/is (true? (agent-access/route-allowed? (with-account true)
                                                 :dashboard-recent))))))

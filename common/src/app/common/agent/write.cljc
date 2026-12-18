@@ -365,6 +365,49 @@
   (let [v (get stroke-cap-aliases v v)]
     (when-not (= v "none") (keyword v))))
 
+(defn- assoc-stroke-cap
+  "Sets the cap `k` of `stroke` from a validated cap string. \"none\" takes
+  the key away: a stored cap is never nil."
+  [stroke k v]
+  (if-let [cap (->stroke-cap v)]
+    (assoc stroke k cap)
+    (dissoc stroke k)))
+
+(defn apply-stroke-input
+  "`stroke` with the stroke inputs of a tool call written on it: width,
+  style, dash pattern and end caps. A dash or a gap with no style asks for
+  a dashed stroke, the one style that draws them."
+  [stroke {:keys [strokeWidth strokeStyle strokeDash strokeGap strokeCapStart strokeCapEnd]}]
+  (cond-> stroke
+    (some? strokeWidth)    (assoc :stroke-width strokeWidth)
+    (some? strokeStyle)    (assoc :stroke-style (keyword strokeStyle))
+    (and (nil? strokeStyle)
+         (or (some? strokeDash)
+             (some? strokeGap)))
+    (assoc :stroke-style :dashed)
+    (some? strokeDash)     (assoc :stroke-dash strokeDash)
+    (some? strokeGap)      (assoc :stroke-gap strokeGap)
+    (some? strokeCapStart) (assoc-stroke-cap :stroke-cap-start strokeCapStart)
+    (some? strokeCapEnd)   (assoc-stroke-cap :stroke-cap-end strokeCapEnd)))
+
+(defn dash-problem
+  "Why a dash pattern cannot draw with the style asked for, or nil."
+  [tool {:keys [strokeStyle strokeDash strokeGap]}]
+  (when (and (some? strokeStyle)
+             (not= "dashed" strokeStyle)
+             (or (some? strokeDash) (some? strokeGap)))
+    (dm/str tool ": strokeDash and strokeGap only draw with strokeStyle dashed, "
+            "not " strokeStyle ". Leave strokeStyle out or set it to dashed.")))
+
+(defn- cap-problem
+  "Why end caps cannot go on `shape`, or nil. Penpot draws them on paths
+  only, and offers them for paths and boolean shapes."
+  [tool shape {:keys [strokeCapStart strokeCapEnd]}]
+  (when (and (or (some? strokeCapStart) (some? strokeCapEnd))
+             (not (or (cfh/path-shape? shape) (cfh/bool-shape? shape))))
+    (dm/str tool ": end caps only show on a path or a line, and this shape is a "
+            (d/name (:type shape)) ". Draw the line with create_line instead.")))
+
 (defn locked-problem
   "Refuses mutating a locked (`:blocked`) shape, unless the call is unlocking it.
   A user locks a layer to mean hands-off; the agent should respect that and say
@@ -398,54 +441,55 @@
           (plain (enum-problem tool "strokeStyle" strokeStyle stroke-styles))
           (plain (enum-problem tool "strokeCapStart" strokeCapStart stroke-cap-inputs))
           (plain (enum-problem tool "strokeCapEnd" strokeCapEnd stroke-cap-inputs))
+          (plain (dash-problem tool input))
+          (plain (cap-problem tool shape input))
           ;; the guard runs last: a rejection naming the rule is the most
           ;; useful message, so it should not mask a plain input error
           (when-let [message (some #(color-problem guard %) (input-colors input))]
             {:problem message :rule color-rule})))))
 
+(def ^:private new-stroke
+  "The stroke a shape gets when a call styles a stroke it does not have."
+  {:stroke-color "#000000"
+   :stroke-opacity 1
+   :stroke-width 1
+   :stroke-style :solid
+   :stroke-alignment :center})
+
 (defn attr-update-fn
   "The plain attribute writes of a modify_shape-style update — name, styles,
   shadow, fill, stroke — composed into one function of the shape, or nil when
   the update carries none. Each is an assoc/merge on a distinct key, so one
-  pass over the shape applies them all."
+  pass over the shape applies them all.
+
+  The stroke inputs patch the shape's first stroke and keep the rest; a shape
+  with no stroke gets a new one."
   [{:keys [fill stroke shadow strokeWidth strokeStyle strokeCapStart strokeCapEnd
            strokeDash strokeGap]
     :as input}]
-  (let [nm     (:name input)
-        styles (style-attrs input)
+  (let [nm      (:name input)
+        styles  (style-attrs input)
+        stroke? (some some? [stroke strokeWidth strokeStyle strokeCapStart strokeCapEnd
+                             strokeDash strokeGap])
+        patch   (fn [st]
+                  (-> (cond-> st
+                        ;; a raw color replaces whatever painted the stroke
+                        (some? stroke)
+                        (-> (dissoc :stroke-color-ref-id :stroke-color-ref-file
+                                    :stroke-color-gradient :stroke-image)
+                            (assoc :stroke-color stroke :stroke-opacity 1)))
+                      (apply-stroke-input input)))
         fns
         (cond-> []
           nm           (conj #(assoc % :name nm))
           (seq styles) (conj #(merge % styles))
           shadow       (conj #(assoc % :shadow [(shadow->shape shadow)]))
           fill         (conj #(assoc % :fills (fill->shape fill)))
-          stroke       (conj #(assoc % :strokes [(cond-> {:stroke-color stroke
-                                                          :stroke-opacity 1
-                                                          :stroke-width (or strokeWidth 1)
-                                                          :stroke-style (keyword (or strokeStyle "solid"))
-                                                          :stroke-alignment :center}
-                                                   (some? strokeCapStart) (assoc :stroke-cap-start (->stroke-cap strokeCapStart))
-                                                   (some? strokeCapEnd)   (assoc :stroke-cap-end (->stroke-cap strokeCapEnd))
-                                                   (some? strokeDash)     (assoc :stroke-dash strokeDash)
-                                                   (some? strokeGap)      (assoc :stroke-gap strokeGap))]))
-          ;; stroke width/style/caps/dash change with no new color: patch the
-          ;; existing stroke
-          (and (nil? stroke) (or (some? strokeWidth) (some? strokeStyle)
-                                 (some? strokeCapStart) (some? strokeCapEnd)
-                                 (some? strokeDash) (some? strokeGap)))
-          (conj (fn [s]
-                  (update s :strokes
-                          (fn [strokes]
-                            (let [st0 (or (first strokes)
-                                          {:stroke-color "#000000" :stroke-opacity 1
-                                           :stroke-alignment :center})]
-                              [(cond-> st0
-                                 (some? strokeWidth)    (assoc :stroke-width strokeWidth)
-                                 (some? strokeStyle)    (assoc :stroke-style (keyword strokeStyle))
-                                 (some? strokeCapStart) (assoc :stroke-cap-start (->stroke-cap strokeCapStart))
-                                 (some? strokeCapEnd)   (assoc :stroke-cap-end (->stroke-cap strokeCapEnd))
-                                 (some? strokeDash)     (assoc :stroke-dash strokeDash)
-                                 (some? strokeGap)      (assoc :stroke-gap strokeGap))]))))))]
+          stroke?      (conj (fn [shape]
+                               (update shape :strokes
+                                       (fn [strokes]
+                                         (into [(patch (or (first strokes) new-stroke))]
+                                               (rest strokes)))))))]
     (when (seq fns)
       ;; in the order listed: `comp` applies right to left
       (apply comp (reverse fns)))))

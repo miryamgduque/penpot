@@ -316,8 +316,7 @@
   mirrors the native Line tool. A raw stroke color is allowed here, as for an
   imported SVG."
   [{:keys [page-id objects]}
-   {:keys [x1 y1 x2 y2 stroke strokeWidth strokeStyle strokeDash strokeGap
-           strokeCapStart strokeCapEnd parentId]
+   {:keys [x1 y1 x2 y2 stroke strokeStyle strokeCapStart strokeCapEnd parentId]
     :as input}
    {:keys [propagate]}]
   (if-let [problem (or (when-not (every? number? [x1 y1 x2 y2])
@@ -326,7 +325,8 @@
                          "create_line: start and end are the same point — a line needs length")
                        (caw/enum-problem "create_line" "strokeStyle" strokeStyle caw/stroke-styles)
                        (caw/enum-problem "create_line" "strokeCapStart" strokeCapStart caw/stroke-cap-inputs)
-                       (caw/enum-problem "create_line" "strokeCapEnd" strokeCapEnd caw/stroke-cap-inputs))]
+                       (caw/enum-problem "create_line" "strokeCapEnd" strokeCapEnd caw/stroke-cap-inputs)
+                       (caw/dash-problem "create_line" input))]
     {:problem problem}
     (let [nm       (:name input)
           req-pid  (some-> parentId parse-uuid)
@@ -337,15 +337,12 @@
                      (if (cfh/frame-shape? parent) pid (:frame-id parent)))
           content  (path/points->content [(gpt/point x1 y1) (gpt/point x2 y2)])
           selrect  (path/calc-selrect content)
-          stroke*  (cond-> {:stroke-color (or stroke "#000000")
-                            :stroke-opacity 1
-                            :stroke-width (or strokeWidth 1)
-                            :stroke-style (keyword (or strokeStyle "solid"))
-                            :stroke-alignment :center}
-                     (some? strokeDash)     (assoc :stroke-dash strokeDash)
-                     (some? strokeGap)      (assoc :stroke-gap strokeGap)
-                     (some? strokeCapStart) (assoc :stroke-cap-start (caw/->stroke-cap strokeCapStart))
-                     (some? strokeCapEnd)   (assoc :stroke-cap-end (caw/->stroke-cap strokeCapEnd)))
+          stroke*  (-> {:stroke-color (or stroke "#000000")
+                        :stroke-opacity 1
+                        :stroke-width 1
+                        :stroke-style :solid
+                        :stroke-alignment :center}
+                       (caw/apply-stroke-input input))
           shape    (-> (cts/setup-shape
                         (cond-> {:type :path
                                  :strokes [stroke*]

@@ -2785,6 +2785,9 @@ msgstr "Penpot Agent disabled"
 msgid "integrations.ai-provider.title"
 msgstr "Penpot Agent"
 
+msgid "integrations.ai-provider.title.beta"
+msgstr "Beta"
+
 msgid "integrations.ai-provider.description"
 msgstr ""
 "Add your own AI provider accounts to power the Penpot Agent.\n"

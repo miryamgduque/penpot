@@ -10,10 +10,11 @@
   One tool-less side job in the agent service (`agent/detect-round`, the
   service's `agent-helper-round`), asking the model for a JSON envelope we can
   parse deterministically — so we never re-implement the aikit frontmatter reader
-  on the client and the user never sees the raw structure. The user's confirmed
-  `mode` and their example `trigger` / `what` stay authoritative; the model
-  supplies the name, label, category (classified into an existing one) and the
-  playbook `body`. `reactive` is On-demand / Observer (US #14) — user-chosen too."
+  on the client and the user never sees the raw structure. The user's example
+  `trigger` / `what` stay authoritative; the model supplies the name, label,
+  category (classified into an existing one) and the playbook `body`. A skill a
+  person makes is always On-demand: only the built-in Observer skills declare a
+  rule the watcher enforces (see `agent-skills/watched-rules`)."
   (:require
    [app.main.data.workspace.agent :as agent]
    [beicon.v2.core :as rx]
@@ -43,12 +44,13 @@
              "  tools; no governance/naming boilerplate (the agent already carries those)."]))
 
 (defn- answers->user-message
-  [{:keys [what trigger reactive]}]
+  [{:keys [what trigger]}]
   (str/join "\n"
             ["Create a skill from this:"
              (str "- What it should do: " what)
              (str "- When it triggers / example phrase: " (or trigger "(none given)"))
-             (str "- Reactive behavior: " reactive " (already chosen by the user; the body must respect it)")]))
+             (str "- It runs only when the user asks for it. It does not watch the file or"
+                  " notify on its own, so the body must not promise to.")]))
 
 ;; --- Parse the reply (pure)
 
@@ -78,8 +80,8 @@
 (defn parse-generation
   "Pure: turn the model's reply `text` + the user's `answers` into a skill map
   ready for `:create-skill`, or nil if it isn't usable (retryable). The user's
-  `reactive`, `trigger` and `what` stay authoritative."
-  [{:keys [what trigger reactive] :as _answers} text]
+  `trigger` and `what` stay authoritative; the skill is always On-demand."
+  [{:keys [what trigger] :as _answers} text]
   (when-let [json (extract-json text)]
     (let [doc  (try (js->clj (js/JSON.parse json) :keywordize-keys true)
                     (catch :default _ nil))
@@ -91,7 +93,7 @@
         {:name nm
          :label (or (not-empty (:label doc)) "New skill")
          :category (clamp-category (:category doc))
-         :reactive reactive
+         :reactive "on-demand"
          :trigger (or (not-empty trigger) (not-empty (:trigger doc)))
          :description (or (not-empty what) (not-empty (:description doc)))
          :body body}))))

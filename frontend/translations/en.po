@@ -10843,14 +10843,6 @@ msgid "workspace.agent.skill.behavior"
 msgstr "Behavior"
 
 #: src/app/main/ui/workspace/ai_panel.cljs
-msgid "workspace.agent.skill.on-demand-emoji"
-msgstr "💬 On-demand"
-
-#: src/app/main/ui/workspace/ai_panel.cljs
-msgid "workspace.agent.skill.observer-emoji"
-msgstr "👁 Observer"
-
-#: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.skill.playbook-hint"
 msgstr "Playbook (what the agent follows)"
 
@@ -11101,14 +11093,6 @@ msgstr "When should it trigger? An example phrase."
 #: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.create.when-placeholder"
 msgstr "e.g. Check the tone of voice on this screen."
-
-#: src/app/main/ui/workspace/ai_panel.cljs
-msgid "workspace.agent.create.behavior-question"
-msgstr "Should it only respond when asked, or keep an eye on things and let you know?"
-
-#: src/app/main/ui/workspace/ai_panel.cljs
-msgid "workspace.agent.create.suggested"
-msgstr " · suggested"
 
 #: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.create.error"

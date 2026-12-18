@@ -7,7 +7,7 @@
 (ns app.main.ui.dashboard.ai-resources
   "Team Dashboard → Sources → AI Resources (US #13): consult the skills promoted
   to this team. A list of team-promoted skills (name, description, category,
-  reactive behavior, who promoted it) that opens into a read-only detail. The
+  behavior, who promoted it) that opens into a read-only detail. The
   dashboard has no open file, so the detail carries no file-dependent actions
   (no test/toggle). Promoting is US #12; editing is its own later story."
   (:require-macros [app.main.style :as stl])
@@ -25,32 +25,34 @@
 (def ^:private ref:team-skills
   (l/derived :team-skills st/state))
 
-(def ^:private reactive-label
-  {"on-demand" "On-demand" "observer" "Observer"})
+;; A promoted skill is always On-demand, whatever an older row stored: only the
+;; built-in Observer skills feed the watcher (see
+;; `agent-skills/person-skill-reactive`).
+(def ^:private behavior-label "On-demand")
 
 (mf/defc skill-tags*
   {::mf/private true}
-  [{:keys [category reactive promoted-by-name]}]
+  [{:keys [category promoted-by-name]}]
   [:div {:class (stl/css :skill-tags)}
    [:span {:class (stl/css :skill-tag)} category]
-   [:span {:class (stl/css :skill-tag)} (get reactive-label reactive reactive)]
+   [:span {:class (stl/css :skill-tag)} behavior-label]
    (when (seq promoted-by-name)
      [:span {:class (stl/css :skill-by)} (tr "dashboard.ai-resources.by" promoted-by-name)])])
 
 (mf/defc skill-card*
   {::mf/private true}
   [{:keys [skill on-open]}]
-  (let [{:keys [label description category reactive promoted-by-name]} skill]
+  (let [{:keys [label description category promoted-by-name]} skill]
     [:button {:class (stl/css :skill-card) :type "button" :on-click on-open}
      [:span {:class (stl/css :skill-name)} label]
      (when (seq description)
        [:span {:class (stl/css :skill-desc)} description])
-     [:> skill-tags* {:category category :reactive reactive :promoted-by-name promoted-by-name}]]))
+     [:> skill-tags* {:category category :promoted-by-name promoted-by-name}]]))
 
 (mf/defc skill-detail*
   {::mf/private true}
   [{:keys [skill on-back]}]
-  (let [{:keys [label category reactive promoted-by-name trigger description]} skill]
+  (let [{:keys [label category promoted-by-name trigger description]} skill]
     [:div {:class (stl/css :detail)}
      [:div {:class (stl/css :detail-head)}
       [:> icon-button* {:variant "ghost"
@@ -58,7 +60,7 @@
                         :on-click on-back
                         :icon i/arrow-left}]
       [:h2 {:class (stl/css :detail-name)} label]]
-     [:> skill-tags* {:category category :reactive reactive :promoted-by-name promoted-by-name}]
+     [:> skill-tags* {:category category :promoted-by-name promoted-by-name}]
 
      (when (seq trigger)
        [:*

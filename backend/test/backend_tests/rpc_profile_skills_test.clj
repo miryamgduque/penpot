@@ -68,3 +68,41 @@
       (create pid2 :name "my-skill" :label "My skill" :category "Build" :reactive "observer" :body "# b")
       (t/is (= 1 (count (list-skills pid2))))
       (t/is (= 2 (count (list-skills pid1)))))))
+
+(t/deftest profile-skill-delete
+  (let [prof1       (th/create-profile* 1 {:is-active true})
+        prof2       (th/create-profile* 2 {:is-active true})
+        pid1        (:id prof1)
+        pid2        (:id prof2)
+        delete      (fn [pid id]
+                      (th/command! {::th/type :delete-skill
+                                    ::rpc/profile-id pid
+                                    :id id}))
+        list-skills (fn [pid]
+                      (:result (th/command! {::th/type :get-skills
+                                             ::rpc/profile-id pid})))
+        skill-id    (-> (th/command! {::th/type :create-skill
+                                      ::rpc/profile-id pid1
+                                      :name "my-skill"
+                                      :label "My skill"
+                                      :category "Audits"
+                                      :reactive "on-demand"
+                                      :body "# mine"})
+                        :result
+                        :id)]
+
+    (t/testing "another profile cannot delete it and is told so"
+      (let [out (delete pid2 skill-id)]
+        (t/is (th/ex-of-type? (:error out) :not-found))
+        (t/is (th/ex-of-code? (:error out) :object-not-found))
+        (t/is (= 1 (count (list-skills pid1))))))
+
+    (t/testing "an id that is not a personal skill is not found"
+      (let [out (delete pid1 (random-uuid))]
+        (t/is (th/ex-of-type? (:error out) :not-found))
+        (t/is (= 1 (count (list-skills pid1))))))
+
+    (t/testing "the owner deletes it"
+      (let [out (delete pid1 skill-id)]
+        (t/is (nil? (:error out)))
+        (t/is (empty? (list-skills pid1)))))))

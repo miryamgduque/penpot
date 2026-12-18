@@ -87,7 +87,9 @@
                                        (swap! calls conj cmd)
                                        (rx/empty)))
                   dsh/lookup-page-objects
-                  (mock/stub (fn [_] {shape-id {:name "Rectangle" :type :rect}}))]
+                  ;; a made-up name: only those reach the observer's model
+                  (mock/stub (fn [_] {shape-id {:name "Hero copy v2" :type :rect
+                                                :parent-id uuid/zero}}))]
       (opt-out/with-store-state
         state
         #(rx/sub! (ptk/watch ev state (rx/empty)) (fn [_]) (fn [_]))))

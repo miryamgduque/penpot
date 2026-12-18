@@ -15,6 +15,7 @@
   refresh resets it to closed. Chat content persistence is handled
   separately (phase 05; hard-refresh survival is story #5)."
   (:require
+   [app.common.agent.read :as car]
    [app.common.data.macros :as dm]
    [app.common.uuid :as uuid]
    [app.main.data.agent-access :as agent-access]
@@ -370,6 +371,19 @@
 ;; previously-flagged shape the user fixed is cleared by the same response
 ;; that judged it — evaluation is the invalidation path; there is no second
 ;; bookkeeping mechanism.
+;;
+;; Only shapes a fixed rule cannot settle go out: `model-check-filters`
+;; names, per rule, the shapes worth a model's verdict (a rule absent here
+;; sends them all). Asked about a text layer, a component copy or `card-grid`,
+;; the model flagged valid names; its verdict on such a shape is dropped too.
+
+(def ^:private model-check-filters
+  {"layer-naming" car/layer-name-needs-model?})
+
+(defn- wanted-by?
+  "Whether `skill`'s model check judges `shape`."
+  [objects skill shape]
+  ((get model-check-filters (:rule skill) (constantly true)) objects shape))
 
 (defn- model-detect-skills
   [state]
@@ -467,19 +481,21 @@
         (if-not file-id
           state
           (let [objects   (dsh/lookup-page-objects state)
-                rule-of   (into {} (map (juxt :name :rule)) skills)
+                skill-of  (into {} (map (juxt :name identity)) skills)
                 evaluated (into #{} (map str) evaluated-ids)
                 fresh     (->> verdicts
                                (keep (fn [{:keys [shapeId skill ok reason]}]
                                        (when (and (false? ok)
                                                   (contains? evaluated shapeId))
-                                         (when-let [rule (get rule-of skill)]
+                                         (when-let [skill (get skill-of skill)]
                                            (when-let [shape (get objects (uuid/parse* shapeId))]
-                                             {:rule rule
-                                              :shapeId shapeId
-                                              :shapeName (:name shape)
-                                              :reason (or reason "flagged by semantic check")
-                                              :semantic true})))))
+                                             (when (and (:rule skill)
+                                                        (wanted-by? objects skill shape))
+                                               {:rule (:rule skill)
+                                                :shapeId shapeId
+                                                :shapeName (:name shape)
+                                                :reason (or reason "flagged by semantic check")
+                                                :semantic true}))))))
                                (vec))]
             (update-in state [:ai-panel file-id :semantic-violations]
                        (fn [old]
@@ -508,13 +524,18 @@
                 shapes  (->> ids
                              (keep (fn [id]
                                      (when-let [shape (get objects id)]
-                                       {:shapeId (str id)
-                                        :name (:name shape)
-                                        :type (name (:type shape))})))
+                                       (when (some #(wanted-by? objects % shape) skills)
+                                         {:shapeId (str id)
+                                          :name (:name shape)
+                                          :type (name (:type shape))}))))
                              (vec))]
             (if-not (seq shapes)
-              ;; everything dirty was deleted in the meantime — just consume
-              (rx/of (consume-dirty ids))
+              ;; nothing left for the model (deleted, or settled by a fixed
+              ;; rule): consume, clear the old flags of what was taken, and
+              ;; go on with any overflow
+              (rx/of (consume-dirty ids)
+                     (apply-semantic-verdicts ids [] skills)
+                     (run-semantic-tick))
               (rx/concat
                (rx/of (set-tick-busy true) (consume-dirty ids))
                (->> (agent/detect-round settings tick-system (tick-user-text skills shapes))
@@ -543,6 +564,17 @@
 
 (def ^:private max-fix-ids 20)
 
+;; A semantic (✦) flag is a model's opinion about a name someone may have
+;; chosen on purpose: the agent proposes and waits, never applies.
+(def ^:private review-instructions
+  {"layer-naming"
+   (str "These names were flagged by a model check, not by the default-name "
+        "rule, and may be deliberate: propose a semantic name for each and "
+        "wait for approval before renaming.")})
+
+(def ^:private default-review-instruction
+  "These were flagged by a model check and may be deliberate: propose each change and wait for approval.")
+
 (def ^:private fix-instructions
   {"layer-naming"
    "Rename each to a semantic layer name (auto-fix safe set) and apply directly."
@@ -552,23 +584,32 @@
         "needs a judgement call, propose it and wait for approval.")})
 
 (defn compose-fix-message
-  "The Fix-it-now message for a violations subset, grouped per rule. The id
+  "The Fix-it-now message for a violations subset, grouped per rule, with a
+  rule's semantic (model) flags in a group of their own that asks for review
+  instead of a direct fix. The id
   list is capped — overflow is named explicitly so truncation never reads as
   \"that was everything\"; `audit_file` at the end is verification, not
   discovery."
   [violations]
   (let [body (->> violations
-                  (group-by :rule)
+                  (group-by (juxt :rule #(if (:semantic %) 1 0)))
                   (sort-by key)
-                  (map (fn [[rule vs]]
+                  (map (fn [[[rule semantic] vs]]
                          (let [n    (count vs)
                                ids  (map :shapeId (take max-fix-ids vs))
                                more (- n max-fix-ids)]
-                           (str "Fix the " n " " rule " violation" (when (> n 1) "s")
+                           (str (if (pos? semantic) "Review the " "Fix the ")
+                                n " " rule (if (pos? semantic) " flag" " violation")
+                                (when (> n 1) "s")
                                 " on these shapes: " (str/join ", " ids)
                                 (when (pos? more)
-                                  (str " (+" more " more — find them with audit_file)"))
-                                ". " (get fix-instructions rule "Fix them according to the rule.")))))
+                                  (if (pos? semantic)
+                                    (str " (+" more " more, listed in the panel)")
+                                    (str " (+" more " more — find them with audit_file)")))
+                                ". "
+                                (if (pos? semantic)
+                                  (get review-instructions rule default-review-instruction)
+                                  (get fix-instructions rule "Fix them according to the rule."))))))
                   (str/join "\n\n"))]
     (str body "\n\nWhen done, run audit_file to confirm the set is clear.")))
 

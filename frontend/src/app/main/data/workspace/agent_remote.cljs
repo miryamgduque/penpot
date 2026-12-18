@@ -100,7 +100,8 @@
 ;; A tool the backend runs reads the file from storage, not from this tab. So
 ;; before each one the service asks the workspace two things: to save what it
 ;; has not saved yet — otherwise the tool would not see the agent's own last
-;; change — and to say what the user is looking at.
+;; change — and to say what the user is looking at. It names the tool, so a
+;; tool that would change a file this workspace cannot commit to is refused.
 
 (def ^:private sync-call "__sync")
 
@@ -146,23 +147,38 @@
   (->> (rx/timer settle-ms)
        (rx/mapcat (fn [_] (dps/wait-persisted-or-error save-timeout-ms)))))
 
-(defn- sync-workspace
-  "Saves pending changes, waits for the server's own last change when asked,
-  then → observable of one outcome carrying the workspace context as its
-  content."
+(defn- sync-refusal
+  "Why the server-side tool the sync `call` names must not run, or nil when
+  it may. The server commits to the live file, so a tool that changes it is
+  refused where this workspace could not commit (#173): the same rule, and
+  the same words, as a tool run here."
   [call]
-  (->> (save-pending)
-       (rx/mapcat (fn [_] (caught-up (:minRevn (:input call)))))
-       (rx/map (fn [_]
-                 {:call call
-                  :status :ok
-                  :content (js/JSON.stringify (clj->js (workspace-context @st/state)))}))
-       (rx/catch (fn [cause]
-                   (rx/of {:call call
-                           :status :error
-                           :error? true
-                           :content (str "The workspace could not save its changes: "
-                                         (or (ex-message cause) "unknown error"))})))))
+  (some-> (:tool (:input call))
+          (at/commit-refusal @st/state)))
+
+(defn- sync-workspace
+  "Refuses the server-side tool the `call` names when this workspace could
+  not commit its change; otherwise saves pending changes, waits for the
+  server's own last change when asked, then → observable of one outcome
+  carrying the workspace context as its content."
+  [call]
+  (if-let [refusal (sync-refusal call)]
+    (rx/of {:call call
+            :status :error
+            :error? true
+            :content refusal})
+    (->> (save-pending)
+         (rx/mapcat (fn [_] (caught-up (:minRevn (:input call)))))
+         (rx/map (fn [_]
+                   {:call call
+                    :status :ok
+                    :content (js/JSON.stringify (clj->js (workspace-context @st/state)))}))
+         (rx/catch (fn [cause]
+                     (rx/of {:call call
+                             :status :error
+                             :error? true
+                             :content (str "The workspace could not save its changes: "
+                                           (or (ex-message cause) "unknown error"))}))))))
 
 (defn tool-display-name
   "A tool's name as the transcript shows it. A tool of a service the user

@@ -269,7 +269,7 @@ test("an engine tool runs in the exporter, and the workspace catches up before i
   try {
     const asked = await drive(t.base, { ...BODY, tools: [tool("create_shape"), tool("switch_page")] }, ENGINE_HEADERS);
     assert.deepEqual(asked, [
-      { workspace: "__sync", input: {} },
+      { workspace: "__sync", input: { tool: "create_shape" } },
       { server: "create_shape", rule: undefined },
       // the workspace is told which revision the server wrote, and only then runs its own tool
       { workspace: "__sync", input: { minRevn: 7 } },
@@ -355,6 +355,48 @@ test("what a turn does with recipes is counted, sent with done and logged", asyn
   }
 });
 
+test("a server tool the workspace refuses at its sync does not run, and the model is told why", async () => {
+  // #173: while an older version is open, the workspace cannot commit, and a
+  // tool run on the server would change the live file instead
+  const exporter = await fakeJsonServer(() => ({ content: '{"id":"new"}', isError: false, revn: 7 }));
+  const refusal = "create_shape did not run, so nothing in the file changed: the file is open on an older version";
+  const t = await setup(
+    (_req, n) => (n === 0 ? { tool: { name: "create_shape", input: { type: "rect" } } } : { text: "Go back first." }),
+    { exporterUri: exporter.uri },
+  );
+  try {
+    const response = await fetch(`${t.base}/v1/turns`, {
+      method: "POST",
+      headers: ENGINE_HEADERS,
+      body: JSON.stringify({ ...BODY, tools: [tool("create_shape")] }),
+    });
+    const asked = [];
+    let turnId;
+    for await (const event of events(response)) {
+      if (event.type === "turn") turnId = event.turnId;
+      if (event.type === "server-tool") asked.push({ server: event.name, isError: event.isError });
+      if (event.type === "tool-call") {
+        asked.push({ workspace: event.name, input: event.input });
+        await fetch(`${t.base}/v1/turns/${turnId}/tool-results`, {
+          method: "POST",
+          headers: HEADERS,
+          body: JSON.stringify({ callId: event.callId, content: refusal, isError: true }),
+        });
+      }
+    }
+    // the panel is shown the refusal as the tool's failed result
+    assert.deepEqual(asked, [
+      { workspace: "__sync", input: { tool: "create_shape" } },
+      { server: "create_shape", isError: true },
+    ]);
+    assert.equal(exporter.seen.length, 0, "the exporter must not run a refused tool");
+    assert.match(JSON.stringify(t.fake.requests[1].body.messages), /older version/);
+  } finally {
+    await t.close();
+    await exporter.close();
+  }
+});
+
 test("what the exporter does not handle yet is run by the workspace", async () => {
   const exporter = await fakeJsonServer(() => ({ fallback: "rotation is not applied on the server yet" }));
   const t = await setup(
@@ -364,7 +406,7 @@ test("what the exporter does not handle yet is run by the workspace", async () =
   try {
     const asked = await drive(t.base, { ...BODY, tools: [tool("modify_shape")] }, ENGINE_HEADERS);
     assert.deepEqual(asked, [
-      { workspace: "__sync", input: {} },
+      { workspace: "__sync", input: { tool: "modify_shape" } },
       { workspace: "modify_shape", input: { rotation: 15 } },
     ]);
   } finally {

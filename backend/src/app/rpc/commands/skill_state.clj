@@ -10,8 +10,7 @@
   A row keyed by (profile_id, skill, file_id) where a NULL `file_id` is the
   user's account-wide default for a skill and a set `file_id` overrides it for
   that one file. Both scopes are private to the user (per-profile) — a file
-  override is never shared with other collaborators (contrast
-  design_skill_override, which is the team baseline). The frontend resolves the
+  override is never shared with other collaborators. The frontend resolves the
   effective state as built-in default → account → per-file."
   (:require
    [app.common.schema :as sm]

@@ -2657,6 +2657,12 @@ textarea.create-input {
   color: var(--color-foreground-primary);
 }
 
+.detail-scope {
+  @include scaled-body-small;
+
+  color: var(--color-foreground-secondary);
+}
+
 .detail-tags {
   display: flex;
   align-items: center;

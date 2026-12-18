@@ -1733,6 +1733,9 @@
                                    (tr "workspace.agent.skill.disable-named" label)
                                    (tr "workspace.agent.skill.enable-named" label))
                      :on-change on-toggle}]]
+       ;; the switch writes a per-file override (skill-state/set-skill-enabled),
+       ;; so say so: the skill stays on in every other file (#220)
+       [:div {:class (stl/css :detail-scope)} (tr "workspace.agent.skill.file-scope")]
        [:div {:class (stl/css :detail-tags)}
         [:> reactive-badge* {:reactive reactive}]
         (when team?
@@ -1807,7 +1810,9 @@
                                      :catalog-new-pill-faded (not highlighted?))}
          (tr "workspace.agent.skills.new-pill")])
       (when-not enabled
-        [:span {:class (stl/css :catalog-off)} (tr "workspace.agent.skills.off")])
+        [:span {:class (stl/css :catalog-off)
+                :title (tr "workspace.agent.skills.off-in-file")}
+         (tr "workspace.agent.skills.off")])
       ;; The menu lives inside the clickable row, so swallow its click/keydown to
       ;; keep them from opening the detail view.
       [:div {:class (stl/css :catalog-menu)

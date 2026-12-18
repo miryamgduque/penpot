@@ -11,7 +11,6 @@
    [app.db :as db]
    [app.migrations.clj.migration-0023 :as mg0023]
    [app.migrations.clj.migration-0145 :as mg0145]
-   [app.migrations.clj.migration-0156 :as mg0156]
    [app.util.migrations :as mg]
    [integrant.core :as ig]))
 
@@ -562,8 +561,10 @@
    {:name "0155-add-design-skill-tables"
     :fn (mg/resource "app/migrations/sql/0155-add-design-skill-tables.sql")}
 
+   ;; Seeded the old Skills & Rules tables, which 0173 drops. Kept as a
+   ;; no-op so fresh databases do not insert rows only to delete them.
    {:name "0156-seed-design-skills"
-    :fn mg0156/migrate}
+    :fn (constantly nil)}
 
    {:name "0157-add-profile-ai-provider-table"
     :fn (mg/resource "app/migrations/sql/0157-add-profile-ai-provider-table.sql")}
@@ -611,7 +612,10 @@
     :fn (mg/resource "app/migrations/sql/0171-mod-profile-mcp-server-table.sql")}
 
    {:name "0172-mod-agent-tables-uuid-defaults"
-    :fn (mg/resource "app/migrations/sql/0172-mod-agent-tables-uuid-defaults.sql")}])
+    :fn (mg/resource "app/migrations/sql/0172-mod-agent-tables-uuid-defaults.sql")}
+
+   {:name "0173-drop-design-skill-tables"
+    :fn (mg/resource "app/migrations/sql/0173-drop-design-skill-tables.sql")}])
 
 (defn apply-migrations!
   [pool name migrations]

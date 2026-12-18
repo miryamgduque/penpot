@@ -2697,6 +2697,12 @@ msgstr "Valor resuelto:"
 msgid "inspect.tabs.styles.variants-panel"
 msgstr "Propiedades de las variantes"
 
+msgid "integrations.ai-provider.error.invalid-key"
+msgstr "%s no ha aceptado esta clave. Revísala y vuelve a intentarlo."
+
+msgid "integrations.ai-provider.notification.key-unchecked"
+msgstr "Clave de %s guardada, pero ahora mismo no hemos podido comprobarla. Si no es válida, el agente te avisará al enviar un mensaje."
+
 #: src/app/main/ui/settings/integrations.cljs:629
 msgid "integrations.access-tokens.create"
 msgstr "Crear nuevo token de acceso"
@@ -6598,6 +6604,9 @@ msgstr "Publicar como comentario"
 #: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.comment.posted"
 msgstr "Publicado como comentario."
+
+msgid "workspace.agent.error.key-refused"
+msgstr "El proveedor no ha aceptado tu clave de API. Revísala en Configuración › Integraciones › Penpot Agent y vuelve a intentarlo."
 
 #: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.read-only.badge"

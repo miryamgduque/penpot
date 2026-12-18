@@ -369,9 +369,15 @@ export async function createAgentServer(options = {}) {
       if (pageId !== undefined) remember(pages, pageKey, pageId, options.maxRememberedPages ?? MAX_REMEMBERED_PAGES);
       return JSON.stringify(pageId === undefined ? context : { ...context, pageId });
     };
-    const syncWorkspace = (signal) => {
+    // `tool` names the server tool about to run, so the workspace can refuse
+    // one that would change a file it could not commit to (an older version
+    // in view): the server would otherwise change the live file
+    const syncWorkspace = (signal, tool) => {
       if (tabless) return Promise.resolve({ content: tablessContext(), isError: false });
-      const input = serverRevn === undefined ? {} : { minRevn: serverRevn };
+      const input = {
+        ...(serverRevn === undefined ? {} : { minRevn: serverRevn }),
+        ...(tool === undefined ? {} : { tool }),
+      };
       return callTool({ callId: randomUUID(), name: SYNC_CALL, input }, signal).finally(() => toolTimings.pop());
     };
 
@@ -416,7 +422,7 @@ export async function createAgentServer(options = {}) {
     // Runs a tool on the server without telling the panel: → its result, or
     // `{fallback}` when the server does not handle this call.
     const runServerTool = async (call, signal) => {
-      const synced = await syncWorkspace(signal);
+      const synced = await syncWorkspace(signal, call.name);
       if (synced.isError) return { content: synced.content, isError: true };
       if (engineTools.has(call.name)) {
         const result = await runEngineTool(exporterUri, turnToken, call, synced.content, signal);

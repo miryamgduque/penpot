@@ -2361,36 +2361,6 @@ textarea.create-input {
   min-height: 5rem;
 }
 
-.create-modes {
-  display: flex;
-  gap: var(--sp-xs);
-}
-
-.create-mode {
-  @include scaled-body-small;
-
-  flex: 1;
-  padding: $sz-6 var(--sp-xs);
-  border: $b-1 solid var(--color-background-quaternary);
-  border-radius: $br-8;
-  background-color: transparent;
-  color: var(--color-foreground-secondary);
-  cursor: pointer;
-
-  &:hover {
-    background-color: var(--color-background-tertiary);
-  }
-
-  &.selected {
-    border-color: var(--color-accent-primary);
-    color: var(--color-foreground-primary);
-  }
-}
-
-.create-mode-hint {
-  color: var(--color-foreground-secondary);
-}
-
 .create-error {
   @include scaled-body-small;
 

@@ -207,16 +207,6 @@
                 0)]
     (nth pool idx nil)))
 
-(defn- propose-reactive
-  "A default reactive behavior guessed from the description (US #14): watch-ish
-  phrasing (audit, watch, monitor, keep an eye, flag, remind…) suggests an
-  Observer; everything else is On-demand. The user can override."
-  [what]
-  (let [w (str/lower (or what ""))]
-    (if (re-find #"audit|watch|monitor|keep an eye|flag|remind|notice|track|observe" w)
-      "observer"
-      "on-demand")))
-
 (defn- skill-create-intent
   "When a chat message asks to create a skill, the described 'what' with the
   leading phrase stripped (possibly empty); nil when it isn't such a request.
@@ -1651,29 +1641,28 @@
      (get ask/reactive-label reactive reactive)]))
 
 (mf/defc skill-edit*
-  "Inline editor for a USER-CREATED skill: label, trigger phrase, reactive
-  behavior and the generated playbook body. The name slug is deliberately
-  absent — it keys the enable state and the router, so it never changes after
-  creation."
+  "Inline editor for a USER-CREATED skill: label, trigger phrase and the
+  generated playbook body. The name slug is deliberately absent — it keys the
+  enable state and the router, so it never changes after creation. There is no
+  behavior choice: a person's skill is always On-demand (see
+  `agent-skills/person-skill-reactive`), so saving stores that."
   {::mf/private true}
   [{:keys [skill on-saved on-cancel]}]
   (let [label*    (mf/use-state (or (:label skill) ""))
         trigger*  (mf/use-state (or (:example skill) ""))
-        reactive* (mf/use-state (or (:reactive skill) "on-demand"))
         body*     (mf/use-state (or (:body skill) ""))
         label     (deref label*)
         trigger   (deref trigger*)
-        reactive  (deref reactive*)
         body      (deref body*)
         ready?    (and (seq (str/trim label)) (seq (str/trim body)))
         on-save   (mf/use-fn
-                   (mf/deps skill label trigger reactive body ready?)
+                   (mf/deps skill label trigger body ready?)
                    (fn []
                      (when ready?
                        (st/emit! (dusk/update-skill
                                   {:id (:id skill)
                                    :label (str/trim label)
-                                   :reactive reactive
+                                   :reactive "on-demand"
                                    :trigger (str/trim trigger)
                                    :description (:what skill)
                                    :body body}))
@@ -1688,15 +1677,6 @@
      [:input {:class (stl/css :create-input)
               :value trigger
               :on-change #(reset! trigger* (dom/get-value (dom/get-target %)))}]
-
-     [:label {:class (stl/css :create-label)} (tr "workspace.agent.skill.behavior")]
-     [:div {:class (stl/css :create-modes)}
-      (for [[m lbl] [["on-demand" (tr "workspace.agent.skill.on-demand-emoji")] ["observer" (tr "workspace.agent.skill.observer-emoji")]]]
-        [:button {:key m
-                  :type "button"
-                  :class (stl/css-case :create-mode true :selected (= m reactive))
-                  :on-click #(reset! reactive* m)}
-         lbl])]
 
      [:label {:class (stl/css :create-label)} (tr "workspace.agent.skill.playbook-hint")]
      [:textarea {:class (stl/css :skill-edit-body)
@@ -1722,7 +1702,7 @@
   the resolved state and `on-toggle` receives the new boolean.
 
   A user-created skill (`:user?`) additionally shows its generated playbook and
-  can be edited (label/trigger/mode/body) or deleted — built-ins are shared and
+  can be edited (label/trigger/body) or deleted — built-ins are shared and
   regenerated from the aikit, so they stay read-only. `on-close` returns to the
   list after a delete."
   {::mf/private true}
@@ -2351,21 +2331,19 @@
     (tr "workspace.agent.connect.action")]])
 
 (mf/defc skill-create*
-  "The guided creation flow (US #9): capture what / trigger / reactive behavior
-  (with a proposed default), then generate the skill doc and persist it. Lives in
+  "The guided creation flow (US #9): capture what / trigger, then generate the
+  skill doc and persist it. It asks no behavior question: a skill a person makes
+  is always On-demand, since only built-in Observer skills feed the watcher. Lives in
   the Skills view; the header owns the back nav. `seed` prefills the description
   when started from Chat. `on-created` closes the flow (the new card shows up)."
   {::mf/private true}
   [{:keys [settings seed on-created]}]
   (let [what*     (mf/use-state (or seed ""))
         trigger*  (mf/use-state "")
-        reactive* (mf/use-state nil)
         status*   (mf/use-state :idle)
 
         what      (deref what*)
         trigger   (deref trigger*)
-        proposed  (propose-reactive what)
-        reactive  (or (deref reactive*) proposed)
         status    (deref status*)
         busy?     (= status :generating)
         ready?    (and (seq (str/trim what)) (some? settings) (not busy?))
@@ -2375,14 +2353,14 @@
 
         submit
         (mf/use-fn
-         (mf/deps what trigger reactive settings busy?)
+         (mf/deps what trigger settings busy?)
          (fn []
            (when (and (seq (str/trim what)) settings (not busy?))
              (reset! status* :generating)
              (st/emit!
               (dusk/create-from-answers
                settings
-               {:what (str/trim what) :trigger (str/trim trigger) :reactive reactive}
+               {:what (str/trim what) :trigger (str/trim trigger)}
                {:on-success (fn [created] (reset! status* :idle) (on-created created))
                 :on-error   (fn [_] (reset! status* :error))})))))]
 
@@ -2412,19 +2390,6 @@
                 :placeholder (tr "workspace.agent.create.when-placeholder")
                 :disabled busy?
                 :on-change on-trigger}]
-
-       [:label {:class (stl/css :create-label)}
-        (tr "workspace.agent.create.behavior-question")]
-       [:div {:class (stl/css :create-modes)}
-        (for [[m lbl] [["on-demand" (tr "workspace.agent.skill.on-demand-emoji")] ["observer" (tr "workspace.agent.skill.observer-emoji")]]]
-          [:button {:key m
-                    :type "button"
-                    :class (stl/css-case :create-mode true :selected (= m reactive))
-                    :disabled busy?
-                    :on-click #(reset! reactive* m)}
-           lbl
-           (when (= m proposed)
-             [:span {:class (stl/css :create-mode-hint)} (tr "workspace.agent.create.suggested")])])]
 
        (when (= status :error)
          [:p {:class (stl/css :create-error)}

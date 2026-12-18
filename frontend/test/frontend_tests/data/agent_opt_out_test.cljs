@@ -106,7 +106,7 @@
                                          settings
                                          (fn [_]))
    :skill-creation #(user-skills/create-from-answers
-                     settings {:what "Check copy" :trigger "Check" :reactive "on-call"}
+                     settings {:what "Check copy" :trigger "Check"}
                      {})})
 
 (def ^:private combinations
@@ -173,7 +173,7 @@
 (t/deftest the-guard-refuses-every-transport-while-off
   (with-agent-flag
     (fn []
-      (let [answers   {:what "x" :trigger "x" :reactive "on-call"}
+      (let [answers   {:what "x" :trigger "x"}
             transport {:skill-generation #(sg/generate-skill settings answers)
                        :helper-round     #(agent/detect-round settings "system" "hi")
                        :service-turn     #(agent-remote/run-turn

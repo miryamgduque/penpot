@@ -207,7 +207,7 @@
   (with-agent-flag
     (fn []
       (let [errors  (atom [])
-            answers {:what "Check copy" :trigger "Check" :reactive "on-call"}
+            answers {:what "Check copy" :trigger "Check"}
             ev      #(user-skills/create-from-answers
                       settings answers {:on-error (fn [e] (swap! errors conj e))})]
         (t/is (empty? (model-calls #(emitted (ev) (state-with :on false)))))

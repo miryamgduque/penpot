@@ -54,10 +54,9 @@ render itself is not tested; design = stays visible on purpose; gap.
 - Alt+B shortcut (`toggle-panel` via `set-open`): test
 - Inside the panel (arrival notices, recorder controls, slash commands,
   skill creation): follows the panel, test
-- Dashboard sidebar: team menu Skills, Agent Skills link: ref
-- Team page Skills tab: ref
-- `?screen=dashboard-skills` and `dashboard-agent-skills`: test (route
-  redirect in `ui/routes_test`)
+- Dashboard sidebar AI Resources link: ref
+- `?screen=dashboard-ai-resources`: test (route redirect in
+  `ui/routes_test`)
 - Main menu > Preferences item: design
 - Recording dot in the header: design
 - Settings sidebar Integrations link, Integrations page: design

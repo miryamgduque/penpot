@@ -195,7 +195,7 @@
 ;; --- The skills pages while the agent is off (#86, #88)
 
 (def ^:private agent-router
-  #{:dashboard-skills :dashboard-agent-skills :dashboard-recent})
+  #{:dashboard-ai-resources :dashboard-recent})
 
 (defn- navigate-with
   "Open `token` as a URL with the account switch `account` (:on or :off)
@@ -219,7 +219,7 @@
 
 (t/deftest skills-pages-by-url-redirect-while-the-agent-is-off
   (let [team-id (uuid/next)]
-    (doseq [screen ["dashboard-skills" "dashboard-agent-skills"]]
+    (doseq [screen ["dashboard-ai-resources"]]
       (t/testing screen
         (let [{:keys [navs]} (navigate-with :off (str "?screen=" screen "&team-id=" team-id))]
           (t/is (= [[:dashboard-recent {:team-id team-id} {::rt/replace true}]] navs)))
@@ -228,7 +228,7 @@
             (t/is (= [[:dashboard-recent {:team-id default} {::rt/replace true}]] navs))))))))
 
 (t/deftest skills-pages-by-url-open-while-the-agent-is-on
-  (doseq [screen ["dashboard-skills" "dashboard-agent-skills"]]
+  (doseq [screen ["dashboard-ai-resources"]]
     (t/is (empty? (:navs (navigate-with :on (str "?screen=" screen "&team-id=" (uuid/next)))))
           screen))
   (t/testing "other pages are never redirected"

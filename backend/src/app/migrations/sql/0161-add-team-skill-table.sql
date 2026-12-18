@@ -2,7 +2,7 @@
 -- lands here, shaped the same way (label/category/reactive/body) so it merges
 -- into every member's agent catalog by name. Team-side management is story #13.
 CREATE TABLE team_skill (
-  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   team_id uuid NOT NULL REFERENCES team(id) ON DELETE CASCADE DEFERRABLE,
   promoted_by uuid NULL REFERENCES profile(id) ON DELETE SET NULL DEFERRABLE,
   source_profile_skill_id uuid NULL REFERENCES profile_skill(id) ON DELETE SET NULL DEFERRABLE,

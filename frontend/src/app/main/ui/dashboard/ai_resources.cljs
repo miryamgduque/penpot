@@ -4,8 +4,8 @@
 ;;
 ;; Copyright (c) KALEIDOS INC Sucursal en España SL
 
-(ns app.main.ui.dashboard.agent-skills
-  "Team Dashboard → Sources → Agent Skills (US #13): consult the skills promoted
+(ns app.main.ui.dashboard.ai-resources
+  "Team Dashboard → Sources → AI Resources (US #13): consult the skills promoted
   to this team. A list of team-promoted skills (name, description, category,
   reactive behavior, who promoted it) that opens into a read-only detail. The
   dashboard has no open file, so the detail carries no file-dependent actions
@@ -35,7 +35,7 @@
    [:span {:class (stl/css :skill-tag)} category]
    [:span {:class (stl/css :skill-tag)} (get reactive-label reactive reactive)]
    (when (seq promoted-by-name)
-     [:span {:class (stl/css :skill-by)} (tr "dashboard.agent-skills.by" promoted-by-name)])])
+     [:span {:class (stl/css :skill-by)} (tr "dashboard.ai-resources.by" promoted-by-name)])])
 
 (mf/defc skill-card*
   {::mf/private true}
@@ -62,16 +62,16 @@
 
      (when (seq trigger)
        [:*
-        [:div {:class (stl/css :detail-label)} (tr "dashboard.agent-skills.trigger")]
+        [:div {:class (stl/css :detail-label)} (tr "dashboard.ai-resources.trigger")]
         [:p {:class (stl/css :detail-trigger)} (dm/str "“" trigger "”")]])
 
-     [:div {:class (stl/css :detail-label)} (tr "dashboard.agent-skills.what")]
+     [:div {:class (stl/css :detail-label)} (tr "dashboard.ai-resources.what")]
      [:p {:class (stl/css :detail-what)} description]
 
      ;; the dashboard has no open file — say so instead of offering a Test action
-     [:p {:class (stl/css :detail-note)} (tr "dashboard.agent-skills.no-test")]]))
+     [:p {:class (stl/css :detail-note)} (tr "dashboard.ai-resources.no-test")]]))
 
-(mf/defc agent-skills-page*
+(mf/defc ai-resources-page*
   [{:keys [team]}]
   (let [team-id   (:id team)
         skills    (mf/deref ref:team-skills)
@@ -80,13 +80,13 @@
         skill     (when selected (some #(when (= selected (:id %)) %) skills))]
 
     (mf/with-effect [team]
-      (dom/set-html-title (tr "title.agent-skills")))
+      (dom/set-html-title (tr "title.ai-resources")))
 
     (mf/with-effect [team-id]
       (when team-id
         (st/emit! (dwts/fetch-team-skills team-id))))
 
-    [:section {:class (stl/css :agent-skills-page)}
+    [:section {:class (stl/css :ai-resources-page)}
      (cond
        skill
        [:> skill-detail* {:skill skill :on-back #(reset! selected* nil)}]
@@ -94,8 +94,8 @@
        (seq skills)
        [:*
         [:div {:class (stl/css :hero)}
-         [:h2 {:class (stl/css :hero-title)} (tr "labels.agent-skills")]
-         [:p {:class (stl/css :hero-desc)} (tr "dashboard.agent-skills.description")]]
+         [:h2 {:class (stl/css :hero-title)} (tr "labels.ai-resources")]
+         [:p {:class (stl/css :hero-desc)} (tr "dashboard.ai-resources.description")]]
         [:ul {:class (stl/css :skill-list)}
          (for [s skills]
            [:li {:key (:id s)}
@@ -105,5 +105,5 @@
        [:div {:class (stl/css :empty)}
         [:div {:class (stl/css :empty-icon)}
          [:> icon* {:icon-id i/bot-message-square :size "l"}]]
-        [:div {:class (stl/css :empty-title)} (tr "dashboard.agent-skills.empty-title")]
-        [:p {:class (stl/css :empty-desc)} (tr "dashboard.agent-skills.empty-desc")]])]))
+        [:div {:class (stl/css :empty-title)} (tr "dashboard.ai-resources.empty-title")]
+        [:p {:class (stl/css :empty-desc)} (tr "dashboard.ai-resources.empty-desc")]])]))

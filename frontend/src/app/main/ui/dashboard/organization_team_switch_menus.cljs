@@ -17,7 +17,6 @@
    [app.main.data.modal :as modal]
    [app.main.data.nitrate :as dnt]
    [app.main.data.team :as dtm]
-   [app.main.refs :as refs]
    [app.main.store :as st]
    [app.main.ui.components.dropdown-menu :refer [dropdown-menu*
                                                  dropdown-menu-item*]]
@@ -69,8 +68,6 @@
         show-team-management?
         (not (:is-default team))
 
-        agent-enabled? (mf/deref refs/agent-enabled?)
-
         {org-default-team-id :default-team-id
          org-leave-fn        :leave-fn}
         (use-organization-leave current-organization teams can-leave-organization)
@@ -104,9 +101,6 @@
 
         on-webhooks-click
         (mf/use-fn #(do (on-close) (st/emit! (dcm/go-to-dashboard-webhooks))))
-
-        on-skills-click
-        (mf/use-fn #(do (on-close) (st/emit! (dcm/go-to-dashboard-skills))))
 
         on-settings-click
         (mf/use-fn #(do (on-close) (st/emit! (dcm/go-to-dashboard-settings))))
@@ -197,12 +191,6 @@
           [:> dropdown-menu-item* {:on-click on-webhooks-click
                                    :class (stl/css :options-item)}
            (tr "labels.webhooks")])
-
-        (when ^boolean agent-enabled?
-          [:> dropdown-menu-item* {:on-click on-skills-click
-                                   :class (stl/css :options-item)
-                                   :data-testid "team-skills"}
-           (tr "labels.skills")])
 
         [:> dropdown-menu-item* {:on-click on-settings-click
                                  :class (stl/css :options-item)

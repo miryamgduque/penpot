@@ -6,7 +6,7 @@
 -- a file by the agent ('saved'), or brought in as a file ('imported');
 -- `origin_note` says from which.
 CREATE TABLE team_recipe (
-  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   team_id uuid NOT NULL REFERENCES team(id) ON DELETE CASCADE DEFERRABLE,
   created_by uuid NULL REFERENCES profile(id) ON DELETE SET NULL DEFERRABLE,
 

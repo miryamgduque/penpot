@@ -69,11 +69,9 @@
         on-nav-settings      (mf/use-fn #(nav-in-app % (dcm/go-to-dashboard-settings)))
         on-nav-invitations   (mf/use-fn #(nav-in-app % (dcm/go-to-dashboard-invitations)))
         on-nav-webhooks      (mf/use-fn #(nav-in-app % (dcm/go-to-dashboard-webhooks)))
-        on-nav-skills        (mf/use-fn #(nav-in-app % (dcm/go-to-dashboard-skills)))
 
         route                (mf/deref refs/route)
         router               (mf/deref refs/router)
-        agent-enabled?       (mf/deref refs/agent-enabled?)
         invite-email         (-> route :query-params :invite-email)
         team-id              (:id team)
         section-href         #(rt/resolve-uri router % {:team-id team-id})
@@ -82,7 +80,6 @@
         settings-section?    (= section :dashboard-team-settings)
         invitations-section? (= section :dashboard-team-invitations)
         webhooks-section?    (= section :dashboard-team-webhooks)
-        skills-section?      (= section :dashboard-team-skills)
         permissions          (:permissions team)
         is-admin?            (boolean (:is-admin permissions))
         can-invite?          (dnt/can-send-invitations?
@@ -118,7 +115,6 @@
          settings-section? (tr "labels.settings")
          invitations-section? (tr "labels.invitations")
          webhooks-section? (tr "labels.webhooks")
-         skills-section? (tr "labels.skills")
          :else nil)]]
      [:nav {:class (stl/css :dashboard-header-menu)}
       [:ul {:class (stl/css :dashboard-header-options)}
@@ -142,13 +138,6 @@
                :href (section-href :dashboard-webhooks)
                :aria-current (when webhooks-section? "page")
                :on-click on-nav-webhooks} (tr "labels.webhooks")]])
-       (when ^boolean agent-enabled?
-         [:li
-          [:a {:class (stl/css-case :dashboard-header-link true
-                                    :active skills-section?)
-               :href (section-href :dashboard-skills)
-               :aria-current (when skills-section? "page")
-               :on-click on-nav-skills} (tr "labels.skills")]])
        [:li
         [:a {:class (stl/css-case :dashboard-header-link true
                                   :active settings-section?)

@@ -89,7 +89,7 @@
 
       (t/testing "the agent routes stay at account scope"
         (t/is (false? (agent-access/route-allowed? (state-with :off true)
-                                                   :dashboard-skills))))
+                                                   :dashboard-ai-resources))))
 
       (t/testing "the panel only shows where the agent is on"
         (let [open #(assoc-in % [:ai-panel file-id :open?] true)]

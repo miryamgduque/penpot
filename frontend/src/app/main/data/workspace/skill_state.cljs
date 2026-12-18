@@ -10,8 +10,7 @@
 
   Two private scopes per user: an account default (a skill's row with a NULL
   file) and a per-file override. Both are private to the user — a file override
-  is never shared with other collaborators (contrast the team-level
-  design_skill_override). State lands under
+  is never shared with other collaborators. State lands under
 
     [:skill-state {:account {skill-name enabled}
                    :files   {file-id {skill-name enabled}}}]

@@ -434,6 +434,12 @@
 (def ^:private kebab-name-re
   #"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 
+;; One word or several run together, each starting in capitals
+;; (`PrimaryButton`, `NavBar`): accepted on any layer, not only components,
+;; by the user's decision (2026-12-18).
+(def ^:private pascal-name-re
+  #"^[A-Z][A-Za-z0-9]*$")
+
 (defn- semantic-name?
   [name]
   (and (some? (re-matches kebab-name-re name))
@@ -442,15 +448,16 @@
 (defn layer-name-needs-model?
   "Whether the observer should ask a model if `shape`'s name is a good
   layer name. Not when a fixed rule settles it: a default name (already a
-  violation of `audit-violations`), an HTML element or role name, a text
-  layer (Penpot names it after its content), any shape of a component (a
-  copy carries the component's name; a main component must not be renamed)
-  or a top-level board (a screen)."
+  violation of `audit-violations`), an HTML element or role name, a
+  PascalCase name, a text layer (Penpot names it after its content), any
+  shape of a component (a copy carries the component's name; a main
+  component must not be renamed) or a top-level board (a screen)."
   [objects shape]
   (let [name (:name shape)]
     (not (or (str/blank? name)
              (default-name? shape)
              (semantic-name? name)
+             (some? (re-matches pascal-name-re name))
              (= :text (:type shape))
              (ctn/in-any-component? objects shape)
              (cfh/root-frame? shape)))))

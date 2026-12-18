@@ -143,6 +143,9 @@
     (doseq [name ["button" "nav" "h2" "li" "card-grid" "button-primary"
                   "field-row" "avatar-stack" "hero"]]
       (t/is (false? (needs-model? (layer name))) name)))
+  (t/testing "PascalCase names, which the user accepts on any layer"
+    (doseq [name ["PrimaryButton" "Hero" "CTAButton" "NavBar2"]]
+      (t/is (false? (needs-model? (layer name))) name)))
   (t/testing "default names, which audit-violations flags already"
     (t/is (false? (needs-model? (layer "Rectangle 12" {:type :rect})))))
   (t/testing "text layers, which Penpot names after their content"
@@ -160,5 +163,5 @@
     (t/is (false? (needs-model? (layer ""))))))
 
 (t/deftest made-up-names-still-go-to-the-model
-  (doseq [name ["Hero copy v2" "final-v2-copy" "PrimaryButton" "Group copy"]]
+  (doseq [name ["Hero copy v2" "final-v2-copy" "Group copy" "Primary_Button"]]
     (t/is (true? (needs-model? (layer name))) name)))

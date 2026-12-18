@@ -27,7 +27,7 @@
   "Routes that only make sense while the agent is on. The route set is
   built once, before any profile is known, so these are guarded on
   navigation instead (see `route-allowed?`)."
-  #{:dashboard-skills :dashboard-agent-skills})
+  #{:dashboard-ai-resources})
 
 (defn instance-enabled?
   "True when this Penpot instance ships the design agent.

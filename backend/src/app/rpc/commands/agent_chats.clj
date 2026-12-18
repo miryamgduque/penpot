@@ -10,7 +10,7 @@
   One row per conversation, keyed by a client-generated id and owned by
   (profile_id, file_id): every command is scoped to the calling profile, so a
   user only ever sees their own conversations — a file's collaborators each
-  keep private histories (contrast design_skill, the team baseline).
+  keep private histories.
 
   `data` is a transit-encoded map `{:messages … :history … :usage …}` — the
   rendered transcript, the canonical provider history, and the spend-meter

@@ -3,7 +3,7 @@
 -- (file_change) cannot answer that: its rows carry no such attribution and
 -- are garbage collected an hour after they are written.
 CREATE TABLE file_agent_change (
-  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 
   file_id uuid NOT NULL REFERENCES file(id) ON DELETE CASCADE DEFERRABLE,
   -- who started the turn; the agent acts with that profile's permissions

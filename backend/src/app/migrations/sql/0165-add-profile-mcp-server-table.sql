@@ -1,7 +1,7 @@
 -- The external MCP servers a profile connected to the design agent: tools of
 -- other services (a tracker, a document store) the agent can call for them.
 CREATE TABLE profile_mcp_server (
-  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   profile_id uuid NOT NULL REFERENCES profile(id) ON DELETE CASCADE DEFERRABLE,
 
   -- the namespace of the server's tools: mcp__<name>__<tool>

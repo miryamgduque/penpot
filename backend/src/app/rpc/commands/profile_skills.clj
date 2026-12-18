@@ -10,8 +10,7 @@
   A profile's own skills, stored with the full generated document (label,
   category, reactive, trigger, body). On the client they merge into the agent's
   catalog and are toggled through `profile_skill_state` exactly like the built-in
-  skills — `is_enabled` here is only the creation default (on). Contrast
-  `design_skill`, which is the app/team registry."
+  skills — `is_enabled` here is only the creation default (on)."
   (:require
    [app.common.exceptions :as ex]
    [app.common.schema :as sm]

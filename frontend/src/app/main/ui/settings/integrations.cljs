@@ -594,9 +594,9 @@
 ;; --- AI providers section (account-level connections for the design agent)
 ;;
 ;; One card per supported provider, each independently connectable — this
-;; is not an either/or choice. The key is stored on blur without any
-;; up-front validation (an invalid key or an unfunded account only shows
-;; up when the user sends a message). Each card lists a curated subset of
+;; is not an either/or choice. The key is saved on blur, once the provider
+;; has accepted it: a refused key is not saved (an unfunded account still
+;; only shows up when the user sends a message). Each card lists a curated subset of
 ;; the provider's latest models; the models the user toggles on across all
 ;; cards form the single pool that populates the chat's model picker.
 
@@ -672,25 +672,30 @@
          (mf/deps provider label)
          (fn [raw]
            (let [key (str/trim (or raw ""))]
-             ;; autosave on blur: skip empties, no provider round-trip
+             ;; autosave on blur: skip empties
              (when-not (str/blank? key)
                (reset! pending* true)
                (st/emit!
                 (dai/set-ai-provider-key
                  (with-meta {:provider provider :api-key key}
                    {:on-success
-                    (fn [_]
+                    (fn [result]
                       (reset! pending* false)
                       (reset! api-key* "")
                       (reset! saved?* true)
-                      (st/emit! (ntf/show {:level :info
-                                           :type :toast
-                                           :content (tr "integrations.ai-provider.notification.key-saved" label)
-                                           :timeout notification-timeout})))
+                      (st/emit! (if (false? (:key-checked result))
+                                  (ntf/warn (tr "integrations.ai-provider.notification.key-unchecked" label))
+                                  (ntf/show {:level :info
+                                             :type :toast
+                                             :content (tr "integrations.ai-provider.notification.key-saved" label)
+                                             :timeout notification-timeout}))))
                     :on-error
-                    (fn [_cause]
+                    (fn [cause]
+                      ;; the key stays in the field, to be corrected
                       (reset! pending* false)
-                      (st/emit! (ntf/error (tr "integrations.ai-provider.error.generic")))
+                      (st/emit! (ntf/error (if (dai/key-refused? cause)
+                                             (tr "integrations.ai-provider.error.invalid-key" label)
+                                             (tr "integrations.ai-provider.error.generic"))))
                       (rx/empty))})))))))
 
         on-key-change

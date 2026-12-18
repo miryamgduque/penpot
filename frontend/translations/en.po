@@ -2926,8 +2926,14 @@ msgstr "Select models"
 msgid "integrations.ai-provider.error.generic"
 msgstr "Something went wrong while saving the key. Please try again."
 
+msgid "integrations.ai-provider.error.invalid-key"
+msgstr "%s didn't accept this key. Check it and try again."
+
 msgid "integrations.ai-provider.notification.key-saved"
 msgstr "%s key saved."
+
+msgid "integrations.ai-provider.notification.key-unchecked"
+msgstr "%s key saved, but we couldn't check it right now. If it's wrong, the agent will tell you when you send a message."
 
 msgid "integrations.ai-provider.notification.disconnected"
 msgstr "%s key removed."
@@ -10772,6 +10778,9 @@ msgstr "Delete skill"
 #: src/app/main/ui/dashboard/skills.cljs
 msgid "modals.delete-design-skill.message"
 msgstr "This removes the skill for everyone it applies to. Files keep their own file-level skills."
+
+msgid "workspace.agent.error.key-refused"
+msgstr "The provider didn't accept your API key. Check it in Settings › Integrations › Penpot Agent, then try again."
 
 #: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.attached-image"

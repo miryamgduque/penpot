@@ -102,3 +102,21 @@
   (t/is (= [] (dai/models "nobody")))
   (t/is (= 200000 (:contextLimit (dai/model "zhipu" "glm-5v-turbo"))))
   (t/is (nil? (dai/model "zhipu" "glm-9"))))
+
+(t/deftest a-key-the-provider-refused-is-told-apart-from-other-failures
+  (t/is (true? (dai/key-refused? (ex-info "refused" {:type :validation :code :ai-provider-invalid-key}))))
+  (t/is (false? (dai/key-refused? (ex-info "unreachable" {:type :validation :code :ai-provider-unreachable}))))
+  (t/is (false? (dai/key-refused? (js/Error. "network down")))))
+
+;; each as the agent service passes it on, seen from each provider with a bad key
+(t/deftest a-provider-that-refused-the-key-is-told-apart-in-a-turn-error
+  (t/is (true? (dai/provider-refused-key? "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}")))
+  (t/is (true? (dai/provider-refused-key? "OpenAI API error (401): {\"message\":\"Incorrect API key provided\"}")))
+  (t/is (true? (dai/provider-refused-key? "401: {\"code\":\"401\",\"message\":\"token expired or incorrect\"}")))
+  (t/is (true? (dai/provider-refused-key? "403 {\"error\":\"forbidden\"}"))))
+
+(t/deftest other-turn-errors-are-not-taken-for-a-refused-key
+  (t/is (false? (dai/provider-refused-key? "pi-ai provider \"anthropic\" has no configured model \"claude-3-5-haiku-20241022\"")))
+  (t/is (false? (dai/provider-refused-key? "429 rate limited after 401 tokens")))
+  (t/is (false? (dai/provider-refused-key? "OpenAI API error (500): server error")))
+  (t/is (false? (dai/provider-refused-key? nil))))

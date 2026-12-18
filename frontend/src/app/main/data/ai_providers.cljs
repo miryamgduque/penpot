@@ -117,10 +117,25 @@
        ;; and which endpoints this instance offers beside them
        (rx/of (fetch-ai-model-catalog) (fetch-ai-endpoints))))))
 
+(defn key-refused?
+  "Whether saving a key failed because the provider refused the key."
+  [cause]
+  (= :ai-provider-invalid-key (:code (ex-data cause))))
+
+(defn provider-refused-key?
+  "Whether an error from a turn, as the agent service passes it on, says
+  the provider refused the API key. Each provider words it its own way, but
+  each starts with the status: 401 or 403."
+  [message]
+  (boolean (and (string? message)
+                (re-find #"^(?:[\w ]+ API error \()?40[13]\b" message))))
+
 (defn set-ai-provider-key
-  "Stores (or rotates) a provider API key WITHOUT validating it against
-  the provider — an invalid key or an account without funds only surfaces
-  when the user sends a message. on-success/on-error via params metadata."
+  "Stores (or rotates) a provider API key. The server checks it with the
+  provider first: a refused key fails (see `key-refused?`) and the key it
+  would have replaced stays; one it could not check is stored and answers
+  `:key-checked false`. An account without funds still only surfaces when
+  the user sends a message. on-success/on-error via params metadata."
   [params]
   (ptk/reify ::set-ai-provider-key
     ptk/WatchEvent

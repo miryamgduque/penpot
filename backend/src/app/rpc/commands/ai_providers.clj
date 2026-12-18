@@ -13,8 +13,9 @@
   server-side and never returned to the client — reads expose only a
   last-4 hint.
 
-  `set-ai-provider-key` stores the key without a live check; an invalid
-  key surfaces on the first message. Penpot reaches a model only through
+  `set-ai-provider-key` checks a key with the provider before storing it
+  (see `check-key`): a key the provider refuses is not stored. A key it
+  could not check is stored, and the answer says so. Penpot reaches a model only through
   the agent service: the turn proxy and the helper round attach the stored
   key and pass the request on, so this namespace stays free of provider
   dialects.
@@ -247,6 +248,34 @@
               :provider provider-id
               :status status)))
 
+;; Whether a provider takes a key is asked of its model list: every
+;; provider checks the key there, it is quick, and it costs nothing. It does
+;; not tell an account with funds from one without.
+(defn- check-key
+  "Puts `api-key` to the provider before it is stored. Raises
+  `:ai-provider-invalid-key` when the provider refuses it. Answers true when
+  the provider took it, false when it could not say: unreachable, or an
+  answer that is about something other than the key."
+  [cfg provider-id api-key]
+  (let [{:keys [kind base-uri] :as provider} (get providers provider-id)
+        uri      (case kind
+                   :anthropic (str base-uri "/v1/models?limit=1")
+                   :openai    (str base-uri "/models"))
+        response (ex/ignoring
+                  (provider-req! cfg
+                                 {:method :get
+                                  :uri uri
+                                  :headers (auth-headers provider api-key)
+                                  :timeout (ct/duration "10s")}
+                                 provider-id))
+        status   (:status response)]
+    (when (contains? #{401 403} status)
+      (ex/raise :type :validation
+                :code :ai-provider-invalid-key
+                :hint "the provider rejected the API key"
+                :provider provider-id))
+    (boolean (and status (<= 200 status 299)))))
+
 ;; OpenAI's /models mixes chat models with embeddings/audio/image models;
 ;; keep the checklist to chat-capable families. Other providers list only
 ;; chat models, pass everything through.
@@ -365,13 +394,16 @@
        (sort-by :provider)
        (vec)))
 
-;; --- Mutation: store / rotate key (no validation — see note below)
+;; --- Mutation: store / rotate key
 ;;
-;; The key is stored as-is, WITHOUT a live check against the provider: an
-;; invalid key, a revoked key, or an account without funds surfaces only
-;; when the user actually sends a message. This
-;; keeps the settings page instant and avoids a provider round-trip on
-;; every keystroke/blur. On conflict the enabled-model selection is kept.
+;; A built-in provider's key is checked with the provider first (one quick
+;; request, on save only: the page reads no provider when it opens). A key
+;; it refuses is not stored, and a rotation keeps the key it would have
+;; replaced. A key that could not be checked is stored all the same, with
+;; `:key-checked false`, so that a provider being down does not stop anyone
+;; saving. An account without funds still shows only on the first message.
+;; A registered endpoint's key is not tried: many ask for none. On conflict
+;; the enabled-model selection is kept.
 
 (def ^:private schema:set-ai-provider-key
   [:map {:title "set-ai-provider-key"}
@@ -393,20 +425,24 @@
    ::sm/params schema:set-ai-provider-key}
   [{:keys [::db/pool] :as cfg} {:keys [::rpc/profile-id provider api-key]}]
   (check-provider! cfg provider)
-  (let [row  (get-provider-row cfg profile-id provider)
+  (let [endpoint? (endpoints/endpoint-provider? provider)
+        checked   (when-not endpoint?
+                    (check-key cfg provider api-key))
+        row       (get-provider-row cfg profile-id provider)
         ;; a registered endpoint has few models and each was put there on
         ;; purpose: all are on from the start
-        kept (if (and (nil? row) (endpoints/endpoint-provider? provider))
-               (fetch-models! cfg provider api-key)
-               (vec (:enabled-models row [])))]
+        kept      (if (and (nil? row) endpoint?)
+                    (fetch-models! cfg provider api-key)
+                    (vec (:enabled-models row [])))]
     (let [stored (encrypt-key cfg api-key)]
       (db/exec-one! pool [sql:upsert-provider-key
                           profile-id provider stored (db/json kept)
                           stored]))
-    {:provider provider
-     :connected true
-     :key-hint (key-hint api-key)
-     :enabled-models kept}))
+    (cond-> {:provider provider
+             :connected true
+             :key-hint (key-hint api-key)
+             :enabled-models kept}
+      (not endpoint?) (assoc :key-checked checked))))
 
 ;; --- Mutation: choose which models feed the chat pool
 

@@ -19,6 +19,7 @@
   (:require
    [app.common.data.macros :as dm]
    [app.main.data.agent-access :as agent-access]
+   [app.main.data.ai-providers :as dai]
    [app.main.data.helpers :as dsh]
    [app.main.data.persistence :as dps]
    [app.main.data.session-actor :as sa]
@@ -27,6 +28,7 @@
    [app.main.data.workspace.agent-tools.read :as atr]
    [app.main.repo :as rp]
    [app.main.store :as st]
+   [app.util.i18n :refer [tr]]
    [app.util.sse :as sse]
    [beicon.v2.core :as rx]))
 
@@ -345,7 +347,12 @@
                                             {:role :assistant :text @text* :tool-calls []})})))
 
                   "error"
-                  (rx/throw (ex-info (or (:message ev) "agent service error")
-                                     {:hint (:message ev)}))
+                  (let [message (:message ev)]
+                    (rx/throw (ex-info (or message "agent service error")
+                                       ;; a refused key is said plainly,
+                                       ;; with where to fix it
+                                       {:hint (if (dai/provider-refused-key? message)
+                                                (tr "workspace.agent.error.key-refused")
+                                                message)})))
 
                   (rx/empty)))))))))

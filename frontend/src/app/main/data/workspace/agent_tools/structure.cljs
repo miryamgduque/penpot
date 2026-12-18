@@ -138,8 +138,6 @@
 
 (def ^:private stroke-cap-inputs caw/stroke-cap-inputs)
 
-(def ^:private ->stroke-cap caw/->stroke-cap)
-
 (def locked-problem caw/locked-problem)
 
 (defn- modify-throwable
@@ -335,15 +333,15 @@
   width, style, dash/gap and end caps all land in this one call. The geometry
   (content/selrect/points) mirrors the native Line tool. Like create_from_svg, a
   raw stroke color is allowed here (audit_file still flags it)."
-  [{:keys [x1 y1 x2 y2 stroke strokeWidth strokeStyle strokeDash strokeGap
-           strokeCapStart strokeCapEnd parentId] :as input}]
+  [{:keys [x1 y1 x2 y2 stroke strokeStyle strokeCapStart strokeCapEnd parentId] :as input}]
   (if-let [problem (or (when-not (every? number? [x1 y1 x2 y2])
                          "create_line: x1, y1, x2 and y2 are all required numbers")
                        (when (and (= x1 x2) (= y1 y2))
                          "create_line: start and end are the same point — a line needs length")
                        (atc/enum-problem "create_line" "strokeStyle" strokeStyle stroke-styles)
                        (atc/enum-problem "create_line" "strokeCapStart" strokeCapStart stroke-cap-inputs)
-                       (atc/enum-problem "create_line" "strokeCapEnd" strokeCapEnd stroke-cap-inputs))]
+                       (atc/enum-problem "create_line" "strokeCapEnd" strokeCapEnd stroke-cap-inputs)
+                       (caw/dash-problem "create_line" input))]
     (rx/throw (ex-info problem {}))
     (let [nm       (:name input)
           state    @st/state
@@ -361,15 +359,12 @@
           content  (path/points->content [(gpt/point x1 y1) (gpt/point x2 y2)])
           selrect  (path/calc-selrect content)
           pts      (grc/rect->points selrect)
-          stroke*  (cond-> {:stroke-color (or stroke "#000000")
-                            :stroke-opacity 1
-                            :stroke-width (or strokeWidth 1)
-                            :stroke-style (keyword (or strokeStyle "solid"))
-                            :stroke-alignment :center}
-                     (some? strokeDash)     (assoc :stroke-dash strokeDash)
-                     (some? strokeGap)      (assoc :stroke-gap strokeGap)
-                     (some? strokeCapStart) (assoc :stroke-cap-start (->stroke-cap strokeCapStart))
-                     (some? strokeCapEnd)   (assoc :stroke-cap-end (->stroke-cap strokeCapEnd)))
+          stroke*  (-> {:stroke-color (or stroke "#000000")
+                        :stroke-opacity 1
+                        :stroke-width 1
+                        :stroke-style :solid
+                        :stroke-alignment :center}
+                       (caw/apply-stroke-input input))
           shape    (-> (cts/setup-shape
                         (cond-> {:type :path
                                  :strokes [stroke*]

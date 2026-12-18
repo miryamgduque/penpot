@@ -232,8 +232,8 @@
                                 :stroke {:type "string" :description "hex, e.g. #111111"}
                                 :strokeWidth {:type "number" :description "px (default 1)"}
                                 :strokeStyle {:type "string" :enum ["solid" "dotted" "dashed" "mixed"]}
-                                :strokeDash {:type "number" :description "dash length px (needs strokeStyle dashed)"}
-                                :strokeGap {:type "number" :description "gap px between dashes"}
+                                :strokeDash {:type "number" :description "dash length px; with strokeStyle left out the line turns dashed"}
+                                :strokeGap {:type "number" :description "gap px between dashes; with strokeStyle left out the line turns dashed"}
                                 :strokeCapStart {:type "string"
                                                  :enum ["round" "square" "line-arrow" "triangle-arrow" "square-marker" "circle-marker" "diamond-marker" "none"]
                                                  :description "end cap at the start; circle-marker = a dot"}
@@ -378,7 +378,7 @@
          "sent, something (a parent layout, a component) owns it; do not "
          "re-send the same numbers. A layout child set absolute takes x/y "
          "relative to its PARENT board, not the page. Stroke width/style, its "
-         "dash pattern (strokeDash/strokeGap, in px, with strokeStyle dashed) "
+         "dash pattern (strokeDash/strokeGap, in px; the stroke turns dashed) "
          "and end-caps (strokeCapStart/strokeCapEnd — e.g. circle-marker for a "
          "dot on a line end) are settable too. For several shapes use "
          "update_shapes — one call, one undo step.")
@@ -415,11 +415,11 @@
                                                       :opacity {:type "number" :description "0–1"}}}
                                 :strokeWidth {:type "number" :description "px"}
                                 :strokeStyle {:type "string" :enum ["solid" "dotted" "dashed" "mixed"]}
-                                :strokeDash {:type "number" :description "dash length in px (needs strokeStyle dashed); pair with strokeGap"}
-                                :strokeGap {:type "number" :description "gap between dashes in px (needs strokeStyle dashed)"}
+                                :strokeDash {:type "number" :description "dash length in px; with strokeStyle left out the stroke turns dashed; pair with strokeGap"}
+                                :strokeGap {:type "number" :description "gap between dashes in px; with strokeStyle left out the stroke turns dashed"}
                                 :strokeCapStart {:type "string"
                                                  :enum ["round" "square" "line-arrow" "triangle-arrow" "square-marker" "circle-marker" "diamond-marker" "none"]
-                                                 :description "end cap at the line/path START; circle-marker draws a filled dot. none clears it. Only shows on open paths/lines."}
+                                                 :description "end cap at the line/path START; circle-marker draws a filled dot. none clears it. Paths and lines only: refused on other shapes."}
                                 :strokeCapEnd {:type "string"
                                                :enum ["round" "square" "line-arrow" "triangle-arrow" "square-marker" "circle-marker" "diamond-marker" "none"]
                                                :description "end cap at the line/path END; e.g. circle-marker for a dot, triangle-arrow for an arrowhead."}

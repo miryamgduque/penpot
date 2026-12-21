@@ -24,6 +24,19 @@
     (update [_ state]
       (assoc state :team-skills (vec skills)))))
 
+(defn- skill-promoted
+  "The team list after promoting `source-id`, and the personal list without
+  it, in one state change: promoting moves the skill, so the catalog must never
+  hold both copies under the same name, not even for a moment (#219)."
+  [source-id skills]
+  (ptk/reify ::skill-promoted
+    ptk/UpdateEvent
+    (update [_ state]
+      (-> state
+          (assoc :team-skills (vec skills))
+          (update :user-skills (fn [user-skills]
+                                 (filterv #(not= source-id (:id %)) user-skills)))))))
+
 (defn fetch-team-skills
   "Loads the team's promoted skills into app-db. Safe to emit on panel open; a
   nil `team-id` is a no-op."
@@ -59,10 +72,12 @@
 
 (defn promote-skill
   "Promotes the caller's personal skill (`source-id`) to `team-id` under the
-  reviewed `name`/`description`, then refreshes both the team list (gains the new
-  skill) and the personal list (the source is now promoted/inactive). `on-success`
-  gets the created team skill; `on-error` gets a failure."
-  [{:keys [team-id] :as params} {:keys [on-success on-error] :or {on-success identity on-error identity}}]
+  reviewed `name`/`description`, then refreshes the team list (gains the new
+  skill) and drops the source from the personal list in the same state change,
+  since the backend deletes it. The personal list is refetched afterwards to
+  stay in step with the backend. `on-success` gets the created team skill;
+  `on-error` gets a failure."
+  [{:keys [team-id source-id] :as params} {:keys [on-success on-error] :or {on-success identity on-error identity}}]
   (ptk/reify ::promote-skill
     ptk/WatchEvent
     (watch [_ _ _]
@@ -74,7 +89,7 @@
               (->> (rp/cmd! :get-team-skills {:team-id team-id})
                    (rx/mapcat (fn [skills]
                                 (on-success created)
-                                (rx/of (team-skills-fetched skills)
+                                (rx/of (skill-promoted source-id skills)
                                        (user-skills/fetch-user-skills)))))))
            (rx/catch (fn [cause]
                        (on-error cause)

@@ -10891,12 +10891,20 @@ msgid "workspace.agent.skills.off"
 msgstr "Off"
 
 #: src/app/main/ui/workspace/ai_panel.cljs
+msgid "workspace.agent.skills.off-in-file"
+msgstr "Off in this file"
+
+#: src/app/main/ui/workspace/ai_panel.cljs
+msgid "workspace.agent.skill.file-scope"
+msgstr "Applies to this file only."
+
+#: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.skill.disable"
-msgstr "Disable"
+msgstr "Disable in this file"
 
 #: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.skill.enable"
-msgstr "Enable"
+msgstr "Enable in this file"
 
 #: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.skill.fork"
@@ -11324,11 +11332,11 @@ msgstr "Remove attached image %s"
 
 #: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.skill.disable-named"
-msgstr "Disable %s"
+msgstr "Disable %s in this file"
 
 #: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.skill.enable-named"
-msgstr "Enable %s"
+msgstr "Enable %s in this file"
 
 #: src/app/main/ui/workspace/ai_panel.cljs
 msgid "workspace.agent.skill.actions-for"

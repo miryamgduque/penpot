@@ -157,7 +157,6 @@
         :dashboard-invitations
         :dashboard-webhooks
         :dashboard-ai-resources
-        :dashboard-agent-recipes
         :dashboard-settings
         :dashboard-deleted)
        (let [params        (get params :query)

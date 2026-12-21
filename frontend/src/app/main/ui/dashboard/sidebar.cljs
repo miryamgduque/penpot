@@ -255,7 +255,6 @@
         fonts?      (= section :dashboard-fonts)
         libs?       (= section :dashboard-libraries)
         ai-resources? (= section :dashboard-ai-resources)
-        agent-recipes? (= section :dashboard-agent-recipes)
         drafts?     (and (= section :dashboard-files)
                          (= (:id project) default-project-id))
         container   (mf/use-ref nil)
@@ -316,11 +315,6 @@
         (mf/use-fn
          (mf/deps team-id)
          (fn [] (st/emit! (dcm/go-to-dashboard-ai-resources :team-id team-id))))
-
-        go-agent-recipes
-        (mf/use-fn
-         (mf/deps team-id)
-         (fn [] (st/emit! (dcm/go-to-dashboard-agent-recipes :team-id team-id))))
 
         go-libs-with-key
         (mf/use-fn
@@ -396,15 +390,7 @@
             [:> link* {:action go-ai-resources
                        :data-testid "ai-resources-link-sidebar"
                        :class (stl/css :sidebar-link)}
-             [:span {:class (stl/css :element-title)} (tr "labels.ai-resources")]]])
-         ;; Agent Recipes — what the agent builds common UI from
-         (when (contains? cf/flags :design-agent)
-           [:li {:class (stl/css-case :current agent-recipes?
-                                      :sidebar-nav-item true)}
-            [:> link* {:action go-agent-recipes
-                       :data-testid "agent-recipes-link-sidebar"
-                       :class (stl/css :sidebar-link)}
-             [:span {:class (stl/css :element-title)} (tr "labels.agent-recipes")]]])]]
+             [:span {:class (stl/css :element-title)} (tr "labels.ai-resources")]]])]]
 
        [:div {:class (stl/css :sidebar-content-section)
               :data-testid "pinned-projects"}

@@ -57,7 +57,6 @@
           :dashboard-invitations
           :dashboard-webhooks
           :dashboard-ai-resources
-          :dashboard-agent-recipes
           :dashboard-settings
           :dashboard-recent
           :dashboard-search
@@ -124,7 +123,6 @@
     ["/invitations"          :dashboard-invitations]
     ["/webhooks"             :dashboard-webhooks]
     ["/ai-resources"         :dashboard-ai-resources]
-    ["/agent-recipes"        :dashboard-agent-recipes]
     ["/settings"             :dashboard-settings]
     ["/recent"               :dashboard-recent]
     ["/search"               :dashboard-search]

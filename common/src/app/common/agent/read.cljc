@@ -15,9 +15,11 @@
   (:require
    [app.common.agent.token-status :as tst]
    [app.common.data.macros :as dm]
+   [app.common.files.helpers :as cfh]
    [app.common.files.variant :as cfv]
    [app.common.types.component :as ctc]
    [app.common.types.components-list :as ctkl]
+   [app.common.types.container :as ctn]
    [app.common.types.token :as cto]
    [app.common.types.tokens-lib :as ctob]
    [app.common.uuid :as uuid]
@@ -412,6 +414,53 @@
 (defn- default-name?
   [shape]
   (boolean (some->> (:name shape) (re-matches default-name-re))))
+
+;; Layer names a fixed rule can settle, so the observer never asks a model
+;; about them: HTML element names and the role words of
+;; penpot-rename-layers, alone or as the head of a kebab-case name
+;; (`button-primary`, `card-grid`).
+(def ^:private semantic-name-heads
+  #{"header" "nav" "main" "section" "article" "aside" "footer" "form" "dialog"
+    "figure" "figcaption" "button" "input" "select" "option" "textarea" "label"
+    "a" "link" "h1" "h2" "h3" "h4" "h5" "h6" "p" "small" "caption" "span"
+    "strong" "em" "blockquote" "ul" "ol" "li" "img" "svg" "icon" "hr" "table"
+    "thead" "tbody" "tr" "th" "td" "video" "audio" "picture" "card" "field"
+    "avatar" "logo" "badge" "chip" "tag" "tab" "tabs" "menu" "modal" "tooltip"
+    "toolbar" "sidebar" "hero" "banner" "divider" "list" "grid" "row" "column"
+    "stack" "container" "wrapper" "content" "item" "title" "subtitle" "heading"
+    "search" "checkbox" "radio" "switch" "toggle" "breadcrumb" "pagination"
+    "toast" "alert" "spinner" "progress" "slider" "dropdown" "popover"})
+
+(def ^:private kebab-name-re
+  #"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+
+;; One word or several run together, each starting in capitals
+;; (`PrimaryButton`, `NavBar`): accepted on any layer, not only components,
+;; by the user's decision (2026-12-18).
+(def ^:private pascal-name-re
+  #"^[A-Z][A-Za-z0-9]*$")
+
+(defn- semantic-name?
+  [name]
+  (and (some? (re-matches kebab-name-re name))
+       (contains? semantic-name-heads (first (str/split name "-")))))
+
+(defn layer-name-needs-model?
+  "Whether the observer should ask a model if `shape`'s name is a good
+  layer name. Not when a fixed rule settles it: a default name (already a
+  violation of `audit-violations`), an HTML element or role name, a
+  PascalCase name, a text layer (Penpot names it after its content), any
+  shape of a component (a copy carries the component's name; a main
+  component must not be renamed) or a top-level board (a screen)."
+  [objects shape]
+  (let [name (:name shape)]
+    (not (or (str/blank? name)
+             (default-name? shape)
+             (semantic-name? name)
+             (some? (re-matches pascal-name-re name))
+             (= :text (:type shape))
+             (ctn/in-any-component? objects shape)
+             (cfh/root-frame? shape)))))
 
 (defn- raw-colors
   "The fill and stroke colors of a shape that are neither bound to a library

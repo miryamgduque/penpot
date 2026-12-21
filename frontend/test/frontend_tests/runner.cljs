@@ -18,6 +18,7 @@
    [frontend-tests.data.agent-test]
    [frontend-tests.data.agent-tools-test]
    [frontend-tests.data.agent-usage-test]
+   [frontend-tests.data.ai-panel-observer-test]
    [frontend-tests.data.ai-providers-test]
    [frontend-tests.data.auth-test]
    [frontend-tests.data.changes-provenance-test]
@@ -82,6 +83,7 @@
    [frontend-tests.data.workspace-skill-gen-test]
    [frontend-tests.data.workspace-skill-state-test]
    [frontend-tests.data.workspace-sync-text-wasm-test]
+   [frontend-tests.data.workspace-team-skills-test]
    [frontend-tests.data.workspace-texts-test]
    [frontend-tests.data.workspace-thumbnails-test]
    [frontend-tests.data.workspace-thumbnails-wasm-test]
@@ -315,6 +317,7 @@
    'frontend-tests.data.agent-test
    'frontend-tests.data.agent-tools-test
    'frontend-tests.data.agent-usage-test
+   'frontend-tests.data.ai-panel-observer-test
    'frontend-tests.data.ai-providers-test
    'frontend-tests.data.changes-provenance-test
    'frontend-tests.data.comments-filters-test
@@ -382,6 +385,7 @@
    'frontend-tests.data.workspace-shortcuts-test
    'frontend-tests.data.workspace-sync-text-wasm-test
    'frontend-tests.data.workspace-skill-state-test
+   'frontend-tests.data.workspace-team-skills-test
    'frontend-tests.data.workspace-texts-test
    'frontend-tests.data.workspace-skill-gen-test
    'frontend-tests.data.workspace-user-skills-test

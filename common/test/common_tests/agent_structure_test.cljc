@@ -155,6 +155,20 @@
   (t/is (= "create_line: start and end are the same point — a line needs length"
            (:problem (run cas/create-line {:x1 1 :y1 1 :x2 1 :y2 1})))))
 
+(t/deftest create-line-sets-a-dash-and-end-caps
+  (let [line-of (fn [input]
+                  (let [out (run cas/create-line (merge {:x1 0 :y1 0 :x2 100 :y2 0} input))]
+                    (first (:strokes (get (after (:changes out))
+                                          (uuid/parse (get-in out [:result :id])))))))
+        dashed  (line-of {:strokeDash 12 :strokeGap 6})
+        capped  (line-of {:strokeCapStart "none" :strokeCapEnd "arrow"})]
+    (t/is (= [:dashed 12 6] [(:stroke-style dashed) (:stroke-dash dashed) (:stroke-gap dashed)]))
+    (t/is (not (contains? capped :stroke-cap-start)))
+    (t/is (= :triangle-arrow (:stroke-cap-end capped))))
+  (t/is (re-find #"strokeDash and strokeGap only draw with strokeStyle dashed"
+                 (:problem (run cas/create-line {:x1 0 :y1 0 :x2 100 :y2 0
+                                                 :strokeStyle "dotted" :strokeGap 4})))))
+
 (t/deftest update-shapes-is-all-or-nothing
   (let [out (run cas/update-shapes {:updates [{:shapeId (str a-id) :name "first"}
                                               {:shapeId (str b-id) :name "second"}]})

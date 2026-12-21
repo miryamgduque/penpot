@@ -156,8 +156,7 @@
         :dashboard-members
         :dashboard-invitations
         :dashboard-webhooks
-        :dashboard-skills
-        :dashboard-agent-skills
+        :dashboard-ai-resources
         :dashboard-settings
         :dashboard-deleted)
        (let [params        (get params :query)

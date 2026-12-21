@@ -658,3 +658,9 @@
                                       "file_data_storage_object_id_fkey"))))
     (finally
       (apply-file-data-migration!))))
+
+(t/deftest the-legacy-design-skill-tables-are-dropped
+  ;; The old Skills & Rules system is gone; `profile_skill` and `team_skill`
+  ;; hold skills now.
+  (t/is (= #{} (table-columns "design_skill")))
+  (t/is (= #{} (table-columns "design_skill_override"))))

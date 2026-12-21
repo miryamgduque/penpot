@@ -14,6 +14,7 @@
    [app.common.files.changes :as cfc]
    [app.common.geom.matrix :as gmt]
    [app.common.geom.point :as gpt]
+   [app.common.types.path :as path]
    [app.common.types.shape :as cts]
    [app.common.uuid :as uuid]
    [clojure.test :as t]))
@@ -194,6 +195,71 @@
                                 {:guard no-guard :propagate (engine calls)})]
     (t/is (= 2 (count @calls)))
     (t/is (some? (:changes out)))))
+
+;; --- Strokes
+
+(def ^:private line-id (uuid/next))
+
+(defn- with-line
+  "`view` plus an open two-node path, as create_line draws it, with `stroke`."
+  [stroke]
+  (let [content (path/points->content [(gpt/point 0 0) (gpt/point 100 0)])]
+    (assoc-in view [:objects line-id]
+              (-> (cts/setup-shape {:id line-id :type :path :name "line"
+                                    :content content :strokes [stroke]
+                                    :parent-id uuid/zero :frame-id uuid/zero})
+                  (assoc :selrect (path/calc-selrect content))))))
+
+(defn- modified-strokes
+  [view id input]
+  (let [out (caw/modify-shape view (assoc input :shapeId (str id))
+                              {:guard no-guard :propagate (engine (atom []))})]
+    (t/is (some? (:changes out)) (pr-str (:problem out)))
+    (-> {:pages [page-id] :pages-index {page-id {:id page-id :objects (:objects view)}}}
+        (cfc/process-changes (:changes out))
+        (get-in [:pages-index page-id :objects id :strokes]))))
+
+(t/deftest modify-shape-gives-a-new-stroke-a-width-and-a-style
+  ;; a dash alone on a shape with no stroke used to leave a 0-wide one
+  (let [[stroke] (modified-strokes view child-id {:strokeDash 8 :strokeGap 4})]
+    (t/is (= 1 (:stroke-width stroke)))
+    (t/is (= :dashed (:stroke-style stroke)))
+    (t/is (= [8 4] [(:stroke-dash stroke) (:stroke-gap stroke)]))))
+
+(t/deftest modify-shape-patches-the-stroke-the-shape-has
+  (let [first-stroke  {:stroke-color "#111111" :stroke-opacity 1 :stroke-width 4
+                       :stroke-style :dotted :stroke-alignment :inner}
+        second-stroke {:stroke-color "#999999" :stroke-opacity 1 :stroke-width 1
+                       :stroke-style :solid :stroke-alignment :outer}
+        view          (assoc-in view [:objects child-id :strokes] [first-stroke second-stroke])
+        strokes       (modified-strokes view child-id {:stroke "#222222"})]
+    (t/is (= (assoc first-stroke :stroke-color "#222222") (first strokes)))
+    (t/is (= second-stroke (second strokes)))))
+
+(t/deftest modify-shape-turns-dashed-for-a-dash-pattern
+  (let [view     (with-line {:stroke-color "#111111" :stroke-opacity 1 :stroke-width 2
+                             :stroke-style :solid :stroke-alignment :center})
+        [stroke] (modified-strokes view line-id {:strokeDash 12})]
+    (t/is (= :dashed (:stroke-style stroke)))
+    (t/is (= 12 (:stroke-dash stroke)))))
+
+(t/deftest modify-shape-none-removes-an-end-cap
+  (let [view     (with-line {:stroke-color "#111111" :stroke-opacity 1 :stroke-width 2
+                             :stroke-style :solid :stroke-alignment :center
+                             :stroke-cap-start :circle-marker
+                             :stroke-cap-end :triangle-arrow})
+        [stroke] (modified-strokes view line-id {:strokeCapStart "none" :strokeCapEnd "arrow"})]
+    (t/is (not (contains? stroke :stroke-cap-start)))
+    (t/is (= :triangle-arrow (:stroke-cap-end stroke)))))
+
+(t/deftest modify-shape-refuses-strokes-that-would-not-show
+  (let [run #(:problem (caw/modify-shape (with-line {:stroke-color "#111111"}) %
+                                         {:guard no-guard :propagate (engine (atom []))}))]
+    (t/is (re-find #"end caps only show on a path"
+                   (run {:shapeId (str child-id) :strokeCapEnd "triangle-arrow"})))
+    (t/is (re-find #"strokeDash and strokeGap only draw with strokeStyle dashed"
+                   (run {:shapeId (str line-id) :strokeStyle "solid" :strokeDash 8})))
+    (t/is (nil? (run {:shapeId (str line-id) :strokeCapEnd "triangle-arrow"})))))
 
 ;; --- The design rules, checked before any tool runs
 

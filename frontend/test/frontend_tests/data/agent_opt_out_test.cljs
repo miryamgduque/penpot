@@ -22,6 +22,7 @@
    [app.main.data.workspace.agent-remote :as agent-remote]
    [app.main.data.workspace.ai-panel :as ai-panel]
    [app.main.data.workspace.session-review :as srev]
+   [app.main.data.workspace.shortcuts :as wsc]
    [app.main.data.workspace.skill-gen :as sg]
    [app.main.data.workspace.user-skills :as user-skills]
    [app.main.repo :as rp]
@@ -86,7 +87,9 @@
                                        (swap! calls conj cmd)
                                        (rx/empty)))
                   dsh/lookup-page-objects
-                  (mock/stub (fn [_] {shape-id {:name "Rectangle" :type :rect}}))]
+                  ;; a made-up name: only those reach the observer's model
+                  (mock/stub (fn [_] {shape-id {:name "Hero copy v2" :type :rect
+                                                :parent-id uuid/zero}}))]
       (opt-out/with-store-state
         state
         #(rx/sub! (ptk/watch ev state (rx/empty)) (fn [_]) (fn [_]))))
@@ -103,7 +106,7 @@
                                          settings
                                          (fn [_]))
    :skill-creation #(user-skills/create-from-answers
-                     settings {:what "Check copy" :trigger "Check" :reactive "on-call"}
+                     settings {:what "Check copy" :trigger "Check"}
                      {})})
 
 (def ^:private combinations
@@ -170,7 +173,7 @@
 (t/deftest the-guard-refuses-every-transport-while-off
   (with-agent-flag
     (fn []
-      (let [answers   {:what "x" :trigger "x" :reactive "on-call"}
+      (let [answers   {:what "x" :trigger "x"}
             transport {:skill-generation #(sg/generate-skill settings answers)
                        :helper-round     #(agent/detect-round settings "system" "hi")
                        :service-turn     #(agent-remote/run-turn
@@ -220,3 +223,24 @@
                        [:agent-helper-round :app.util.sse/agent-service-turn])
                      (filterv model-commands @calls))
                   (str "switched off during the match: " off-during?))))))))
+
+;; --- The shortcut lists
+
+(defn- panel-shortcut-listed?
+  [agent-on]
+  (contains? (wsc/listed-shortcuts agent-on) :toggle-ai-panel))
+
+(t/deftest the-panel-shortcut-is-listed-only-where-the-agent-is-on
+  (with-agent-flag
+    (fn []
+      (t/testing "Settings lists shortcuts at account scope"
+        (t/is (true? (panel-shortcut-listed? (agent-access/agent-enabled? (state-with :on nil)))))
+        (t/is (false? (panel-shortcut-listed? (agent-access/agent-enabled? (state-with :off nil))))))
+      (t/testing "the workspace lists them for the open file"
+        (t/is (true? (panel-shortcut-listed? (agent-access/agent-enabled? (state-with :off true) file-id))))
+        (t/is (false? (panel-shortcut-listed? (agent-access/agent-enabled? (state-with :on false) file-id))))))))
+
+(t/deftest hiding-the-panel-shortcut-keeps-every-other-shortcut
+  (t/is (= (dissoc wsc/shortcuts :toggle-ai-panel)
+           (wsc/listed-shortcuts false)))
+  (t/is (= wsc/shortcuts (wsc/listed-shortcuts true))))

@@ -108,3 +108,60 @@
     (t/is (= ["layer-naming"] (rules #{"layer-naming"})))
     (t/is (= ["token-only-colors"] (rules #{"token-only-colors"})))
     (t/is (= 0 (:count (car/audit-result []))))))
+
+;; --- Which layer names the observer asks a model about
+
+(def ^:private screen-id (uuid/next))
+(def ^:private copy-id (uuid/next))
+(def ^:private main-id (uuid/next))
+
+(defn- layer
+  "A shape named `name` inside the screen board, with `attrs` on top."
+  ([name] (layer name {}))
+  ([name attrs]
+   (merge {:id (uuid/next) :type :frame :name name
+           :parent-id screen-id :frame-id screen-id}
+          attrs)))
+
+(def ^:private named-objects
+  {uuid/zero {:id uuid/zero :type :frame :name "Root Frame" :parent-id uuid/zero}
+   screen-id {:id screen-id :type :frame :name "Login screen"
+              :parent-id uuid/zero :frame-id uuid/zero}
+   copy-id   {:id copy-id :type :frame :name "Button" :parent-id screen-id
+              :frame-id screen-id :component-id (uuid/next) :component-root true
+              :shape-ref (uuid/next)}
+   main-id   {:id main-id :type :frame :name "PrimaryButton" :parent-id screen-id
+              :frame-id screen-id :component-id (uuid/next) :component-root true
+              :main-instance true}})
+
+(defn- needs-model?
+  [shape]
+  (car/layer-name-needs-model? (assoc named-objects (:id shape) shape) shape))
+
+(t/deftest names-a-fixed-rule-settles-skip-the-model
+  (t/testing "HTML element and role names in kebab-case"
+    (doseq [name ["button" "nav" "h2" "li" "card-grid" "button-primary"
+                  "field-row" "avatar-stack" "hero"]]
+      (t/is (false? (needs-model? (layer name))) name)))
+  (t/testing "PascalCase names, which the user accepts on any layer"
+    (doseq [name ["PrimaryButton" "Hero" "CTAButton" "NavBar2"]]
+      (t/is (false? (needs-model? (layer name))) name)))
+  (t/testing "default names, which audit-violations flags already"
+    (t/is (false? (needs-model? (layer "Rectangle 12" {:type :rect})))))
+  (t/testing "text layers, which Penpot names after their content"
+    (t/is (false? (needs-model? (layer "Sign in to your account" {:type :text})))))
+  (t/testing "component copies and what is inside them"
+    (t/is (false? (needs-model? (get named-objects copy-id))))
+    (t/is (false? (needs-model? (layer "Label" {:parent-id copy-id
+                                                :shape-ref (uuid/next)})))))
+  (t/testing "main components and what is inside them"
+    (t/is (false? (needs-model? (get named-objects main-id))))
+    (t/is (false? (needs-model? (layer "Background" {:parent-id main-id})))))
+  (t/testing "top-level boards, which are screens"
+    (t/is (false? (needs-model? (get named-objects screen-id)))))
+  (t/testing "blank names"
+    (t/is (false? (needs-model? (layer ""))))))
+
+(t/deftest made-up-names-still-go-to-the-model
+  (doseq [name ["Hero copy v2" "final-v2-copy" "Group copy" "Primary_Button"]]
+    (t/is (true? (needs-model? (layer name))) name)))

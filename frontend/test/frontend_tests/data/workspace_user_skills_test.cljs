@@ -72,6 +72,34 @@
       (is (= "Audits" (:category found)))
       (is (= "Tone of voice checker" (:label found))))))
 
+;; --- Skills people make are On-demand (action plan task 7)
+;;
+;; The watcher only enforces the `:rule`s the built-in Observer skills declare,
+;; so a person's skill never watched anything. Rows saved as "observer" before
+;; the creation flow stopped offering it read as On-demand.
+
+(def ^:private stored-observer
+  (assoc a-user-skill :name "copy-watch" :reactive "observer"))
+
+(def ^:private promoted-observer
+  {:id "t1" :name "team-watch" :label "Team watch" :category "Audits"
+   :reactive "observer" :description "Watches copy." :body "b"})
+
+(deftest a-stored-observer-user-skill-reads-as-on-demand
+  (let [st (assoc editor :user-skills [stored-observer])]
+    (is (= "on-demand" (:reactive (ask/find-skill st "copy-watch"))))
+    (is (= "on-demand" (:reactive (ask/catalog-manifest st "copy-watch"))))))
+
+(deftest a-stored-observer-team-skill-reads-as-on-demand
+  (let [st (assoc editor :team-skills [promoted-observer])]
+    (is (= "on-demand" (:reactive (ask/find-skill st "team-watch"))))))
+
+(deftest built-in-observer-skills-stay-observers
+  (let [st (assoc editor :user-skills [stored-observer] :team-skills [promoted-observer])]
+    (is (= "observer" (:reactive (ask/find-skill st "penpot-rename-layers"))))
+    (is (= "observer" (:reactive (ask/find-skill st "penpot-audit-tokens"))))
+    (is (= #{"layer-naming" "token-only-colors"} (ask/watched-rules st)))))
+
 ;; --- penpot-import-brand (external-content plan, phase 08): a native-born
 ;; built-in like vibes — body served verbatim, listed in the router.
 

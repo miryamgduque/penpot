@@ -56,8 +56,7 @@
           :dashboard-members
           :dashboard-invitations
           :dashboard-webhooks
-          :dashboard-skills
-          :dashboard-agent-skills
+          :dashboard-ai-resources
           :dashboard-settings
           :dashboard-recent
           :dashboard-search
@@ -73,8 +72,7 @@
          ;; instance scope: the route set is built once, before any profile
          ;; is known
          (when (agent-access/instance-enabled?)
-           [:dashboard-skills
-            :dashboard-agent-skills])
+           [:dashboard-ai-resources])
          (when *assert*
            [:debug-icons-preview
             :debug-playground]))))
@@ -124,8 +122,7 @@
     ["/members"              :dashboard-members]
     ["/invitations"          :dashboard-invitations]
     ["/webhooks"             :dashboard-webhooks]
-    ["/skills"               :dashboard-skills]
-    ["/agent-skills"         :dashboard-agent-skills]
+    ["/ai-resources"         :dashboard-ai-resources]
     ["/settings"             :dashboard-settings]
     ["/recent"               :dashboard-recent]
     ["/search"               :dashboard-search]

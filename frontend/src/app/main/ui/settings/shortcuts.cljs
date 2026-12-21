@@ -12,6 +12,7 @@
    [app.main.data.viewer.shortcuts :as vsc]
    [app.main.data.workspace.path.shortcuts :as psc]
    [app.main.data.workspace.shortcuts :as wsc]
+   [app.main.refs :as refs]
    [app.main.store :as st]
    [app.main.ui.components.dropdown-menu :refer [dropdown-menu*
                                                  dropdown-menu-item*]]
@@ -361,6 +362,8 @@
             (swap! open-sections-by-tab* assoc tab-key new-val)))
 
         custom-shortcuts                    (get-in profile [:props :custom-shortcuts])
+        ;; Settings has no open file: the account setting decides
+        agent-on                            (mf/deref refs/agent-enabled?)
         has-custom-shortcuts                (some #(seq (val %)) custom-shortcuts)
         path-shortcuts-custom               (ds/apply-custom-overrides
                                              psc/shortcuts
@@ -370,7 +373,7 @@
                                                  (ss/add-translation :sc)
                                                  (into {}))
         workspace-shortcuts-custom           (ds/apply-custom-overrides
-                                              wsc/shortcuts
+                                              (wsc/listed-shortcuts agent-on)
                                               custom-shortcuts
                                               :workspace)
         workspace-shortcuts-with-translation (->> workspace-shortcuts-custom
@@ -409,7 +412,7 @@
          :viewer-orig vsc/shortcuts)
 
         shortcuts-ctx-value
-        (mf/with-memo [custom-shortcuts]
+        (mf/with-memo [custom-shortcuts agent-on]
           {:workspace-sc-trans (d/deep-merge workspace-shortcuts-with-translation path-shortcuts-with-translation)
            :dashboard-sc-trans dashboard-shortcuts-with-translation
            :viewer-sc-trans viewer-shortcuts-with-translation

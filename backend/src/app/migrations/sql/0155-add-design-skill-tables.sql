@@ -1,5 +1,5 @@
 CREATE TABLE design_skill (
-  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   team_id uuid NULL REFERENCES team(id) ON DELETE CASCADE DEFERRABLE,
 
   name text NOT NULL,

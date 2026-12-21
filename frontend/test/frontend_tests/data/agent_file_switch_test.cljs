@@ -89,7 +89,7 @@
 
       (t/testing "the agent routes stay at account scope"
         (t/is (false? (agent-access/route-allowed? (state-with :off true)
-                                                   :dashboard-skills))))
+                                                   :dashboard-ai-resources))))
 
       (t/testing "the panel only shows where the agent is on"
         (let [open #(assoc-in % [:ai-panel file-id :open?] true)]
@@ -207,7 +207,7 @@
   (with-agent-flag
     (fn []
       (let [errors  (atom [])
-            answers {:what "Check copy" :trigger "Check" :reactive "on-call"}
+            answers {:what "Check copy" :trigger "Check"}
             ev      #(user-skills/create-from-answers
                       settings answers {:on-error (fn [e] (swap! errors conj e))})]
         (t/is (empty? (model-calls #(emitted (ev) (state-with :on false)))))
@@ -246,8 +246,9 @@
             tick     #(model-calls
                        (fn []
                          (with-redefs [dsh/lookup-page-objects
-                                       (mock/stub (fn [_] {shape-id {:name "Rectangle"
-                                                                     :type :rect}}))]
+                                       (mock/stub (fn [_] {shape-id {:name "Hero copy v2"
+                                                                     :type :rect
+                                                                     :parent-id uuid/zero}}))]
                            (emitted (#'ai-panel/run-semantic-tick) %))))]
 
         (t/testing "the watcher does not start"

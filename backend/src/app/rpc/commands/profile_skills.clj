@@ -10,8 +10,7 @@
   A profile's own skills, stored with the full generated document (label,
   category, reactive, trigger, body). On the client they merge into the agent's
   catalog and are toggled through `profile_skill_state` exactly like the built-in
-  skills — `is_enabled` here is only the creation default (on). Contrast
-  `design_skill`, which is the app/team registry."
+  skills — `is_enabled` here is only the creation default (on)."
   (:require
    [app.common.exceptions :as ex]
    [app.common.schema :as sm]
@@ -135,5 +134,13 @@
   {::doc/added "2.20"
    ::sm/params [:map {:title "delete-skill"} [:id ::sm/uuid]]}
   [{:keys [::db/pool]} {:keys [::rpc/profile-id id]}]
-  (db/delete! pool :profile-skill {:id id :profile-id profile-id})
-  nil)
+  ;; same ownership check as update-skill: an id that is not one of the
+  ;; caller's personal skills (someone else's, or a team skill) deletes
+  ;; nothing, and the caller is told so instead of getting a silent success
+  (let [deleted (-> (db/delete! pool :profile-skill {:id id :profile-id profile-id})
+                    (db/get-update-count))]
+    (when (zero? deleted)
+      (ex/raise :type :not-found
+                :code :object-not-found
+                :hint "skill not found"))
+    nil))

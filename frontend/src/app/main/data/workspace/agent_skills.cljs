@@ -419,13 +419,21 @@
 ;; and their generated `:body` (written for the native tools already) is served
 ;; verbatim, without the built-in bodies' "written for another surface" preamble.
 
+(def ^:private person-skill-reactive
+  "Skills people create, or promote to their team, are always On-demand. The
+  watcher only enforces the `:rule`s the built-in Observer skills declare, so an
+  Observer label on one of these promised a watch that never ran. Rows saved as
+  \"observer\" before the creation flow stopped offering it read as On-demand
+  here, without migrating the stored value."
+  "on-demand")
+
 (defn- user-skill->entry
   [us]
   {:id          (:id us)
    :name        (:name us)
    :label       (:label us)
    :blurb       (:description us)
-   :reactive    (:reactive us)
+   :reactive    person-skill-reactive
    :category    (:category us)
    :enabled     (:enabled us)
    :example     (:trigger us)
@@ -444,7 +452,7 @@
    :name         (:name ts)
    :label        (:label ts)
    :blurb        (:description ts)
-   :reactive     (:reactive ts)
+   :reactive     person-skill-reactive
    :category     (:category ts)
    :enabled      true
    :example      (:trigger ts)

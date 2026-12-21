@@ -54,14 +54,16 @@ render itself is not tested; design = stays visible on purpose; gap.
 - Alt+B shortcut (`toggle-panel` via `set-open`): test
 - Inside the panel (arrival notices, recorder controls, slash commands,
   skill creation): follows the panel, test
-- Dashboard sidebar: team menu Skills, Agent Skills link: ref
-- Team page Skills tab: ref
-- `?screen=dashboard-skills` and `dashboard-agent-skills`: test (route
-  redirect in `ui/routes_test`)
+- Dashboard sidebar AI Resources link: ref
+- `?screen=dashboard-ai-resources`: test (route redirect in
+  `ui/routes_test`)
 - Main menu > Preferences item: design
 - Recording dot in the header: design
 - Settings sidebar Integrations link, Integrations page: design
-- Shortcut lists (workspace shortcuts panel, Settings > Shortcuts): gap
+- Shortcut lists (workspace shortcuts panel, Settings > Shortcuts): ref.
+  Both take `wsc/listed-shortcuts`, which drops `:toggle-ai-panel` while
+  the agent is off (file scope in the workspace, account scope in
+  Settings); the filter is tested, the two renders are not
 - Skills page already open when switched off from another tab: gap
 
 Out of scope: the MCP Server section and `data/workspace/mcp.cljs`. They
@@ -71,7 +73,6 @@ link an outside AI client to the file. They are not the design agent.
 
 - A turn started in a file keeps running after the user opens another
   file where the agent is on. The guard stops it if that file is off.
-- The shortcut lists still show the panel shortcut while the agent is off.
 - An open skills page stays on screen when the agent is switched off in
   another tab. The route check runs on navigation only.
 - A recording that was running keeps saving after the agent is switched

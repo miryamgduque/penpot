@@ -567,21 +567,13 @@
       (let [team-id (resolve-team-id state nil)]
         (rx/of (rt/nav :dashboard-webhooks {:team-id team-id}))))))
 
-(defn go-to-dashboard-skills
-  [& {:as options}]
-  (ptk/reify ::go-to-dashboard-skills
-    ptk/WatchEvent
-    (watch [_ state _]
-      (let [team-id (:current-team-id state)]
-        (rx/of (rt/nav :dashboard-skills {:team-id team-id}))))))
-
-(defn go-to-dashboard-agent-skills
+(defn go-to-dashboard-ai-resources
   [& {:keys [team-id] :as options}]
-  (ptk/reify ::go-to-dashboard-agent-skills
+  (ptk/reify ::go-to-dashboard-ai-resources
     ptk/WatchEvent
     (watch [_ state _]
       (let [team-id (or team-id (:current-team-id state))]
-        (rx/of (rt/nav :dashboard-agent-skills {:team-id team-id}))))))
+        (rx/of (rt/nav :dashboard-ai-resources {:team-id team-id}))))))
 
 (defn go-to-dashboard-settings
   [& {:as options}]

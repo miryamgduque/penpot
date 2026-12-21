@@ -5,10 +5,11 @@
 ;; Copyright (c) KALEIDOS INC Sucursal en España SL
 
 (ns backend-tests.rpc-ai-providers-test
-  "Pins how AI provider keys are stored: encrypted at rest, never returned to
-  the client, with plain-text rows from before the encryption upgraded on
-  first read."
+  "Pins how AI provider keys are stored: checked with the provider when
+  saved, encrypted at rest, never returned to the client, with plain-text
+  rows from before the encryption upgraded on first read."
   (:require
+   [app.common.exceptions :as ex]
    [app.common.json :as json]
    [app.config :as cf]
    [app.db :as db]
@@ -20,8 +21,28 @@
    [clojure.test :as t]
    [cuerdas.core :as str]))
 
+(def ^:dynamic *provider-answer*
+  "What a provider answers when a key is checked with it: a function of the
+  request. By default it accepts any key."
+  (fn [_] {:status 200 :body (json/encode {:data []})}))
+
+(def ^:private tried
+  "The requests made to a provider during a test."
+  (atom []))
+
+(defn- stand-in-for-providers
+  "No test reaches a real provider: the requests go to `*provider-answer*`
+  and are kept in `tried`."
+  [next]
+  (reset! tried [])
+  (with-redefs [ai-providers/provider-req!
+                (fn [_ request provider-id & _]
+                  (swap! tried conj (assoc request :provider provider-id))
+                  (*provider-answer* request))]
+    (next)))
+
 (t/use-fixtures :once th/state-init)
-(t/use-fixtures :each th/database-reset)
+(t/use-fixtures :each th/database-reset stand-in-for-providers)
 
 (def ^:private api-key "sk-test-0123456789abcdef-WXYZ")
 
@@ -61,6 +82,62 @@
         (t/is (nil? (:error out)))
         (t/is (= ["WXYZ"] (mapv :key-hint (:result out))))
         (t/is (not-any? #(contains? % :api-key) (:result out)))))))
+
+(defn- save-key!
+  [profile key]
+  (th/command! {::th/type :set-ai-provider-key
+                ::rpc/profile-id (:id profile)
+                :provider "anthropic"
+                :api-key key}))
+
+(t/deftest a-key-the-provider-accepts-is-saved-as-checked
+  (let [profile (th/create-profile* 1 {:is-active true})
+        out     (save-key! profile api-key)]
+    (t/is (nil? (:error out)))
+    (t/is (true? (get-in out [:result :key-checked])))
+    (t/testing "the key was put to the provider once"
+      (t/is (= [["anthropic" api-key]]
+               (mapv (juxt :provider #(get-in % [:headers "x-api-key"])) @tried))))
+    (t/is (= api-key (#'ai-providers/decrypt-key (system-cfg) "anthropic"
+                                                 (stored-key (:id profile)))))))
+
+(t/deftest a-key-the-provider-refuses-is-not-saved
+  (binding [*provider-answer* (constantly {:status 401 :body "{}"})]
+    (let [profile (th/create-profile* 1 {:is-active true})
+          out     (save-key! profile api-key)]
+      (t/is (th/ex-of-code? (:error out) :ai-provider-invalid-key))
+      (t/is (nil? (stored-key (:id profile))))
+      (t/is (= [] (:result (th/command! {::th/type :get-ai-providers
+                                         ::rpc/profile-id (:id profile)})))))))
+
+(t/deftest a-refused-key-leaves-the-saved-one-in-place
+  (let [profile (th/create-profile* 1 {:is-active true})]
+    (t/is (nil? (:error (save-key! profile api-key))))
+    (binding [*provider-answer* (constantly {:status 403 :body "{}"})]
+      (t/is (th/ex-of-code? (:error (save-key! profile "sk-revoked-0123456789"))
+                            :ai-provider-invalid-key)))
+    (t/is (= api-key (#'ai-providers/decrypt-key (system-cfg) "anthropic"
+                                                 (stored-key (:id profile)))))))
+
+(t/deftest a-key-is-saved-unchecked-when-the-provider-cannot-be-reached
+  (binding [*provider-answer* (fn [_]
+                                (ex/raise :type :validation
+                                          :code :ai-provider-unreachable
+                                          :hint "could not reach the provider"))]
+    (let [profile (th/create-profile* 1 {:is-active true})
+          out     (save-key! profile api-key)]
+      (t/is (nil? (:error out)))
+      (t/is (false? (get-in out [:result :key-checked])))
+      (t/is (some? (stored-key (:id profile)))))))
+
+(t/deftest a-key-is-saved-unchecked-when-the-answer-says-nothing-of-it
+  ;; e.g. a provider whose model list is down, or not where it is looked for
+  (binding [*provider-answer* (constantly {:status 404 :body "{}"})]
+    (let [profile (th/create-profile* 1 {:is-active true})
+          out     (save-key! profile api-key)]
+      (t/is (nil? (:error out)))
+      (t/is (false? (get-in out [:result :key-checked])))
+      (t/is (some? (stored-key (:id profile)))))))
 
 (t/deftest legacy-plain-key-is-upgraded-on-read
   (let [profile (th/create-profile* 1 {:is-active true})]
@@ -405,6 +482,8 @@
           (t/is (true? (-> (endpoint! admin :get-ai-endpoints) :result :can-manage)))
           (let [out (endpoint! user :set-ai-provider-key :provider provider :api-key "not-needed")]
             (t/is (nil? (:error out)))
+            ;; the key is not tried against the endpoint: many ask for none
+            (t/is (= [] @tried))
             ;; every model it serves is on from the start
             (t/is (= ["qwen-local" "tiny-chat"] (-> out :result :enabled-models)))))
 

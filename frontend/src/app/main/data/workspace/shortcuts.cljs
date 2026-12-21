@@ -921,6 +921,15 @@
     *assert*
     (merge debug-shortcuts)))
 
+(defn listed-shortcuts
+  "The workspace shortcuts a shortcut list shows. With the agent off for
+  the person (`agent-on` false) its panel shortcut is left out: pressing it
+  does nothing then, so a list must not offer it."
+  [agent-on]
+  (if agent-on
+    shortcuts
+    (dissoc shortcuts :toggle-ai-panel)))
+
 (defn get-tooltip
   "Returns the tooltip string for a shortcut, using any custom binding
   from the user's profile props if one exists, falling back to the

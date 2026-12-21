@@ -254,7 +254,7 @@
         projects?   (= section :dashboard-recent)
         fonts?      (= section :dashboard-fonts)
         libs?       (= section :dashboard-libraries)
-        agent-skills? (= section :dashboard-agent-skills)
+        ai-resources? (= section :dashboard-ai-resources)
         drafts?     (and (= section :dashboard-files)
                          (= (:id project) default-project-id))
         container   (mf/use-ref nil)
@@ -311,10 +311,10 @@
          (mf/deps team-id)
          (fn [] (st/emit! (dcm/go-to-dashboard-libraries :team-id team-id))))
 
-        go-agent-skills
+        go-ai-resources
         (mf/use-fn
          (mf/deps team-id)
-         (fn [] (st/emit! (dcm/go-to-dashboard-agent-skills :team-id team-id))))
+         (fn [] (st/emit! (dcm/go-to-dashboard-ai-resources :team-id team-id))))
 
         go-libs-with-key
         (mf/use-fn
@@ -383,14 +383,14 @@
                      :class (stl/css :sidebar-link)
                      :keyboard-action go-libs-with-key}
            [:span {:class (stl/css :element-title)} (tr "labels.shared-libraries")]]]
-         ;; Agent Skills — the team home for promoted skills (US #12)
+         ;; AI Resources — the team home for promoted skills (US #12)
          (when ^boolean agent-enabled?
-           [:li {:class (stl/css-case :current agent-skills?
+           [:li {:class (stl/css-case :current ai-resources?
                                       :sidebar-nav-item true)}
-            [:> link* {:action go-agent-skills
-                       :data-testid "agent-skills-link-sidebar"
+            [:> link* {:action go-ai-resources
+                       :data-testid "ai-resources-link-sidebar"
                        :class (stl/css :sidebar-link)}
-             [:span {:class (stl/css :element-title)} (tr "labels.agent-skills")]]])]]
+             [:span {:class (stl/css :element-title)} (tr "labels.ai-resources")]]])]]
 
        [:div {:class (stl/css :sidebar-content-section)
               :data-testid "pinned-projects"}

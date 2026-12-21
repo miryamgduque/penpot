@@ -19,11 +19,7 @@
 
 (def answers
   {:what "Check all copy against a tone"
-   :trigger "Check the tone on this screen."
-   ;; US #14 replaced the old suggest/review/auto-fix `mode` with a `reactive`
-   ;; string ("on-call" / "observer"); parse-generation threads it through the
-   ;; same way `mode` used to.
-   :reactive "on-call"})
+   :trigger "Check the tone on this screen."})
 
 (deftest extract-json-tolerates-fences-and-prose
   (is (= "{\"a\":1}" (sg/extract-json "```json\n{\"a\":1}\n```")))
@@ -42,16 +38,22 @@
   (is (= "Audits" (sg/clamp-category "Something else"))))
 
 (deftest parse-generation-builds-a-skill
-  (testing "model supplies name/label/category/body; user's reactive/trigger/what win"
+  (testing "model supplies name/label/category/body; user's trigger/what win"
     (let [text  "```json\n{\"name\":\"Tone Checker!\",\"label\":\"Tone checker\",\"category\":\"audits\",\"body\":\"# Playbook\\nDo things.\"}\n```"
           skill (sg/parse-generation answers text)]
       (is (= "tone-checker" (:name skill)))
       (is (= "Tone checker" (:label skill)))
       (is (= "Audits" (:category skill)))
-      (is (= "on-call" (:reactive skill)))
+      (is (= "on-demand" (:reactive skill)))
       (is (= "Check the tone on this screen." (:trigger skill)))
       (is (= "Check all copy against a tone" (:description skill)))
       (is (str/includes? (:body skill) "Playbook")))))
+
+(deftest a-generated-skill-is-always-on-demand
+  (testing "an Observer answer from an older caller still makes an On-demand skill"
+    (let [skill (sg/parse-generation (assoc answers :reactive "observer")
+                                     "{\"name\":\"x\",\"body\":\"b\"}")]
+      (is (= "on-demand" (:reactive skill))))))
 
 (deftest parse-generation-nil-when-unusable
   (testing "missing body → nil (retryable)"
@@ -106,7 +108,8 @@
     (testing "the user's answers are the text"
       (is (str/includes? (:text params) "Check all copy against a tone"))
       (is (str/includes? (:text params) "Check the tone on this screen."))
-      (is (str/includes? (:text params) "on-call")))
+      (is (str/includes? (:text params) "only when the user asks"))
+      (is (not (str/includes? (:text params) "Reactive behavior"))))
     (testing "the panel's model rides along, for when no helper is chosen"
       (is (= "anthropic" (:provider params)))
       (is (= "claude-main" (:model params))))

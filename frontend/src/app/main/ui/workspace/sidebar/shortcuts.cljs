@@ -21,6 +21,7 @@
    [app.main.store :as st]
    [app.main.ui.components.button-link :as bl]
    [app.main.ui.components.search-bar :refer [search-bar*]]
+   [app.main.ui.context :as ctx]
    [app.main.ui.ds.foundations.assets.icon :as i  :refer [icon*]]
    [app.main.ui.ds.product.panel-title :refer [panel-title*]]
    [app.main.ui.hooks :as hooks]
@@ -37,9 +38,14 @@
   (let [profile                      (mf/deref refs/profile)
         custom-shortcuts             (get-in profile [:props :custom-shortcuts])
 
+        file-id                      (mf/use-ctx ctx/current-file-id)
+        agent-enabled-ref            (mf/with-memo [file-id]
+                                       (refs/make-agent-enabled-ref file-id))
+        agent-on                     (mf/deref agent-enabled-ref)
+
         path-shortcuts-custom        (ds/apply-custom-overrides psc/shortcuts custom-shortcuts :path)
 
-        workspace-shortcuts-custom   (ds/apply-custom-overrides wsc/shortcuts custom-shortcuts :workspace)
+        workspace-shortcuts-custom   (ds/apply-custom-overrides (wsc/listed-shortcuts agent-on) custom-shortcuts :workspace)
 
         workspace-shortcuts          (->> (d/deep-merge path-shortcuts-custom workspace-shortcuts-custom)
                                           (ss/add-translation :sc)

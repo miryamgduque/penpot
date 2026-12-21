@@ -2,7 +2,7 @@
 -- OpenAI-compatible protocol, and the models it serves with what each can
 -- do. Users pick from these; nobody but an admin adds an address.
 CREATE TABLE ai_endpoint (
-  id uuid NOT NULL DEFAULT uuid_generate_v4() PRIMARY KEY,
+  id uuid NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
   name text NOT NULL,
   base_uri text NOT NULL,
 

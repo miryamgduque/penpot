@@ -189,3 +189,29 @@
       (t/is (re-find #"view access" (:content @outcome)))
       (finally
         (swap! st/state assoc :permissions prior)))))
+
+(t/deftest a-server-tool-that-changes-the-file-is-refused-during-a-version-preview
+  ;; #173: before a server-side tool, the service syncs with the workspace.
+  ;; While an older version is open nothing can be committed here, so a tool
+  ;; that would change the live file is refused, as on the browser path, and
+  ;; nothing is saved or awaited first
+  (let [prior   (:workspace-global @st/state)
+        outcome (atom nil)]
+    (swap! st/state assoc-in [:workspace-global :preview-id] (uuid/next))
+    (try
+      (rx/subs! #(reset! outcome %)
+                (#'ar/sync-workspace {:id "s1" :input {:tool "create_shape"}}))
+      (t/is (true? (:error? @outcome)))
+      (t/is (= :error (:status @outcome)))
+      (t/is (re-find #"older version" (:content @outcome)))
+      (finally
+        (swap! st/state assoc :workspace-global prior)))))
+
+(t/deftest a-server-tool-that-only-reads-is-not-refused-during-a-version-preview
+  (let [prior (:workspace-global @st/state)]
+    (swap! st/state assoc-in [:workspace-global :preview-id] (uuid/next))
+    (try
+      (t/is (nil? (#'ar/sync-refusal {:input {:tool "read_design"}})))
+      (t/is (nil? (#'ar/sync-refusal {:input {}})))
+      (finally
+        (swap! st/state assoc :workspace-global prior)))))
